@@ -137,7 +137,39 @@
 <p class="error" data-error role="alert"></p>
 <button class="button raised" type="submit">{{.T "out.button"}}</button>
 <p class="fine">{{.T "out.fine"}}</p>
+<button class="button quiet" type="button" data-do="open-deletion">{{.T "delete.button"}}</button>
 </form>
+</section>
+
+<section class="settings" data-view="deletion" hidden>
+<header>
+<div><h1 tabindex="-1">{{.T "delete.title"}}</h1><p data-show-text="email"></p></div>
+</header>
+<p class="notice">{{.T "delete.message"}}</p>
+<form data-form="deletion">
+<div data-shared hidden>
+<h2>{{.T "delete.shared"}}</h2>
+<div class="group" data-shared-items></div>
+</div>
+<h2>{{.T "delete.effects"}}</h2>
+<ul class="facts" data-effects></ul>
+<div class="deletion-end">
+<input type="email" autocomplete="username" data-username hidden>
+<label class="field">{{.T "email.password"}}<input type="password" data-field="password" autocomplete="current-password" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="close-deletion">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "delete.button"}}</button></div>
+</div>
+</form>
+<template data-shared-item>
+<label class="row"><span><b></b><small></small></span><select required></select></label>
+</template>
+</section>
+
+<section class="screen" data-view="deleted" hidden>
+<img class="fruit" src="/assets/v1/logo.svg" alt="">
+<h1 tabindex="-1">{{.T "deleted.title"}}</h1>
+<p>{{.T "deleted.message"}}</p>
+{{with .ReturnTo}}<a class="button raised" href="{{.}}">{{$.T "deleted.back"}}</a>{{end}}
 </section>
 
 <dialog data-dialog="rename-device">

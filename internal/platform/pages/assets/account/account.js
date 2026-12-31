@@ -13,6 +13,7 @@ let devices = []
 let browsers = []
 let selected = null
 let pendingCode = null
+let wantsDeletion = false
 let wantsAccount = "firstAccount" in page.dataset
 const message = messagesOf(page)
 
@@ -26,6 +27,7 @@ function takeFromAddress() {
 	const fragment = new URLSearchParams(address.hash.slice(1))
 	pendingCode = fragment.get("code")
 	wantsAccount ||= fragment.has("register")
+	wantsDeletion = fragment.has("delete")
 	address.searchParams.delete("token")
 	if (token || address.hash) window.history.replaceState(null, "", `/account${address.search}`)
 	return { token, forgot: fragment.get("forgot") }
@@ -164,7 +166,73 @@ async function loadDevices(options) {
 	drawDevices()
 }
 
+function choicesFor(kind, shared) {
+	return shared.map((item) => {
+		const row = find("[data-shared-item]").content.cloneNode(true)
+		const select = find("select", row)
+		const choice = (value, text) => Object.assign(document.createElement("option"), { value, textContent: text })
+		const kept = find(`select[data-kind="${kind}"][data-id="${item.id}"]`)?.value
+		find("b", row).textContent = item.name
+		const people = message(item.people === 1 ? "people_one" : "people_other", { count: item.people })
+		const facts = [message(`kind_${kind}`), people, ...(item.new_owners.length ? [] : [message("nobody_opens")])]
+		find("small", row).textContent = facts.join(" · ")
+		Object.assign(select.dataset, { kind, id: item.id })
+		select.append(
+			choice("", message("choose")),
+			...item.new_owners.map((person) =>
+				choice(person.user_id, message("pass_to", { person: person.display_name ? `${person.display_name} (${person.email})` : person.email })),
+			),
+			choice("delete", message("delete_shared")),
+		)
+		if ([...select.options].some((option) => option.value === kept)) select.value = kept
+		return row
+	})
+}
+
+function drawDeletion(preview) {
+	const names = (list) => new Intl.ListFormat(locale).format(list)
+	const rows = [...choicesFor("vault", preview.shared_vaults), ...choicesFor("team", preview.shared_teams)]
+	find("[data-shared]").hidden = rows.length === 0
+	find("[data-shared-items]").replaceChildren(...rows)
+	const effects = [
+		preview.deleted_vaults.length && message("effect_vaults", { names: names(preview.deleted_vaults) }),
+		preview.deleted_teams.length && message("effect_teams", { names: names(preview.deleted_teams) }),
+		preview.passed_vaults.length && message("effect_passed", { names: names(preview.passed_vaults) }),
+		preview.has_plan && message("effect_plan"),
+		message("effect_rest"),
+		message("effect_others"),
+		message("effect_devices"),
+	]
+	find("[data-effects]").replaceChildren(
+		...effects.filter(Boolean).map((text) => Object.assign(document.createElement("li"), { textContent: text })),
+	)
+	const form = find('[data-form="deletion"]')
+	find("[data-error]", form).textContent = preview.instance_admin ? message("instance_admin") : ""
+	find('[type="submit"]', form).disabled = preview.instance_admin
+}
+
+async function loadDeletion() {
+	const anyone = { account: undefined }
+	const [me, preview] = await Promise.all([web("GET", "/me", anyone), web("GET", "/me/deletion", anyone)])
+	drawAccount(me)
+	drawDeletion(preview)
+	show("deletion")
+}
+
+async function closeDeletion() {
+	wantsDeletion = false
+	find('[data-form="deletion"]').reset()
+	await start()
+}
+
+function decisions(kind) {
+	return [...all(`select[data-kind="${kind}"]`)].map(({ dataset, value }) =>
+		value === "delete" ? { id: dataset.id, delete: true } : { id: dataset.id, new_owner: value },
+	)
+}
+
 async function loadHome() {
+	if (wantsDeletion) return loadDeletion()
 	const previous = account?.id
 	const anyone = { account: undefined }
 	if (returnTo) {
@@ -350,6 +418,22 @@ const actions = {
 		await loadDevices()
 		closeDialogs()
 	},
+	async deletion({ password }) {
+		try {
+			await withPassword(async () =>
+				web("POST", "/me/deletion", {
+					json: { password: await authKeyFor(account.email, password), vaults: decisions("vault"), teams: decisions("team") },
+				}),
+			)
+		} catch (failure) {
+			if (failure.code === "ownership_pending") drawDeletion(await web("GET", "/me/deletion"))
+			throw failure
+		}
+		wantsDeletion = false
+		account = null
+		for (const form of all("form")) form.reset()
+		show("deleted")
+	},
 	async "sign-out"() {
 		await web("DELETE", "/session")
 		for (const name of Object.keys(sections)) toggle(name, false)
@@ -452,6 +536,11 @@ const clicks = {
 		start()
 	},
 	"close-dialog": closeDialogs,
+	"open-deletion": (button) => {
+		wantsDeletion = true
+		run(button.form, loadHome)
+	},
+	"close-deletion": closeDeletion,
 	"remove-photo": (button) => setPhoto(button.form, () => web("DELETE", "/me/avatar")),
 }
 
