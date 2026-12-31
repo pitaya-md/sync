@@ -17,8 +17,10 @@ type SessionRepository interface {
 	CreateLink(ctx context.Context, link domain.AccountPageLink) error
 	LockLink(ctx context.Context, codeHash string) (*domain.AccountPageLink, error)
 	DeleteLink(ctx context.Context, codeHash string) error
-	CreateWithPassword(ctx context.Context, tokenHash string, userID uuid.UUID, passwordHash string) error
-	CreateForDevice(ctx context.Context, tokenHash string, userID, deviceID uuid.UUID) error
+	CreateWithPassword(ctx context.Context, session domain.NewAccountSession, passwordHash string) error
+	CreateForDevice(ctx context.Context, session domain.NewAccountSession) error
+	List(ctx context.Context, userID uuid.UUID) ([]domain.AccountSession, error)
+	DeleteByID(ctx context.Context, userID, id uuid.UUID) error
 	Get(ctx context.Context, tokenHash string) (*domain.AccountSession, error)
 	Delete(ctx context.Context, tokenHash string) error
 }
@@ -72,6 +74,8 @@ type SignInInput struct {
 	Email        string
 	Password     string
 	ClientIP     string
+	Browser      string
+	Remember     bool
 	CurrentToken string
 }
 
@@ -81,12 +85,19 @@ func (s *Service) SignIn(ctx context.Context, input SignInInput) (string, error)
 		return "", err
 	}
 	return s.open(ctx, input.CurrentToken, func(ctx context.Context, tokenHash string) error {
-		return s.sessions.CreateWithPassword(ctx, tokenHash, user.ID, user.PasswordHash)
+		remembered, err := s.remembers(ctx, input.CurrentToken, user.ID)
+		if err != nil {
+			return err
+		}
+		return s.sessions.CreateWithPassword(ctx, domain.NewAccountSession{
+			TokenHash: tokenHash, UserID: user.ID, Browser: input.Browser, Remembered: input.Remember || remembered,
+		}, user.PasswordHash)
 	})
 }
 
 type OpenLinkInput struct {
 	Code           string
+	Browser        string
 	CurrentToken   string
 	ReplaceAccount bool
 }
@@ -106,8 +117,33 @@ func (s *Service) OpenLink(ctx context.Context, input OpenLinkInput) (string, er
 		if err := s.sessions.DeleteLink(ctx, link.CodeHash); err != nil {
 			return err
 		}
-		return s.sessions.CreateForDevice(ctx, tokenHash, link.UserID, link.DeviceID)
+		remembered, err := s.remembers(ctx, input.CurrentToken, link.UserID)
+		if err != nil {
+			return err
+		}
+		return s.sessions.CreateForDevice(ctx, domain.NewAccountSession{
+			TokenHash: tokenHash, UserID: link.UserID, DeviceID: link.DeviceID, Browser: input.Browser, Remembered: remembered,
+		})
 	})
+}
+
+func (s *Service) remembers(ctx context.Context, token string, userID uuid.UUID) (bool, error) {
+	current, err := s.Current(ctx, token)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return current.UserID == userID && current.Remembered(), nil
+}
+
+func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]domain.AccountSession, error) {
+	return s.sessions.List(ctx, userID)
+}
+
+func (s *Service) EndSession(ctx context.Context, userID, id uuid.UUID) error {
+	return s.sessions.DeleteByID(ctx, userID, id)
 }
 
 func (s *Service) keepsAccount(ctx context.Context, userID uuid.UUID, input OpenLinkInput) error {

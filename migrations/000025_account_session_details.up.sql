@@ -1,0 +1,4 @@
+ALTER TABLE account_sessions
+    ADD COLUMN id UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
+    ADD COLUMN created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ADD COLUMN browser TEXT NOT NULL DEFAULT '';

@@ -35,3 +35,11 @@ func RegisterOpenAPI(api huma.API) {
 	signOut.Description = CookieOnly
 	apidocs.Document[struct{}, struct{}](api, signOut)
 }
+
+func DocumentSessions(api huma.API, op func(method, path, id, summary string, status int, errors ...int) huma.Operation) {
+	type sessionPath struct {
+		SessionID string `path:"sessionID" format:"uuid"`
+	}
+	apidocs.Document[struct{}, apidocs.Body[[]openSessionResponse]](api, op(http.MethodGet, "/sessions", "listAccountPageSessions", "List the browsers that are signed in", http.StatusOK))
+	apidocs.Document[sessionPath, struct{}](api, op(http.MethodDelete, "/sessions/{sessionID}", "endAccountPageSession", "Sign out a browser", http.StatusNoContent, 400, 404))
+}

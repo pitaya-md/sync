@@ -43,12 +43,13 @@ func (r *AccountSessionRepository) DeleteLink(ctx context.Context, codeHash stri
 	return mapError(r.q(ctx).DeleteAccountPageLink(ctx, codeHash))
 }
 
-func (r *AccountSessionRepository) CreateWithPassword(ctx context.Context, tokenHash string, userID uuid.UUID, passwordHash string) error {
+func (r *AccountSessionRepository) CreateWithPassword(ctx context.Context, session domain.NewAccountSession, passwordHash string) error {
 	rows, err := r.q(ctx).CreateAccountSessionWithPassword(ctx, db.CreateAccountSessionWithPasswordParams{
-		TokenHash:    tokenHash,
-		UserID:       userID,
+		TokenHash:    session.TokenHash,
+		UserID:       session.UserID,
+		Browser:      session.Browser,
 		PasswordHash: passwordHash,
-		TtlSeconds:   domain.AccountSessionTTL.Seconds(),
+		TtlSeconds:   session.TTL().Seconds(),
 	})
 	if err != nil {
 		return mapError(err)
@@ -59,12 +60,13 @@ func (r *AccountSessionRepository) CreateWithPassword(ctx context.Context, token
 	return nil
 }
 
-func (r *AccountSessionRepository) CreateForDevice(ctx context.Context, tokenHash string, userID, deviceID uuid.UUID) error {
+func (r *AccountSessionRepository) CreateForDevice(ctx context.Context, session domain.NewAccountSession) error {
 	return mapError(r.q(ctx).CreateAccountSessionForDevice(ctx, db.CreateAccountSessionForDeviceParams{
-		TokenHash:  tokenHash,
-		UserID:     userID,
-		DeviceID:   deviceID,
-		TtlSeconds: domain.AccountSessionTTL.Seconds(),
+		TokenHash:  session.TokenHash,
+		UserID:     session.UserID,
+		DeviceID:   session.DeviceID,
+		Browser:    session.Browser,
+		TtlSeconds: session.TTL().Seconds(),
 	}))
 }
 
@@ -73,11 +75,43 @@ func (r *AccountSessionRepository) Get(ctx context.Context, tokenHash string) (*
 	if err != nil {
 		return nil, mapError(err)
 	}
-	session := &domain.AccountSession{TokenHash: tokenHash, UserID: row.UserID, Email: row.Email, ExpiresAt: row.ExpiresAt}
-	if row.DeviceID != nil {
-		session.DeviceID = *row.DeviceID
+	return &domain.AccountSession{
+		ID: row.ID, TokenHash: tokenHash, UserID: row.UserID, DeviceID: orNil(row.DeviceID), Email: row.Email,
+		Browser: row.Browser, CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt,
+	}, nil
+}
+
+func (r *AccountSessionRepository) List(ctx context.Context, userID uuid.UUID) ([]domain.AccountSession, error) {
+	rows, err := r.q(ctx).ListAccountSessions(ctx, userID)
+	if err != nil {
+		return nil, mapError(err)
 	}
-	return session, nil
+	sessions := make([]domain.AccountSession, 0, len(rows))
+	for _, row := range rows {
+		sessions = append(sessions, domain.AccountSession{
+			ID: row.ID, TokenHash: row.TokenHash, UserID: row.UserID, DeviceID: orNil(row.DeviceID), Email: row.Email,
+			Browser: row.Browser, CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt,
+		})
+	}
+	return sessions, nil
+}
+
+func (r *AccountSessionRepository) DeleteByID(ctx context.Context, userID, id uuid.UUID) error {
+	rows, err := r.q(ctx).DeleteAccountSessionByID(ctx, db.DeleteAccountSessionByIDParams{UserID: userID, ID: id})
+	if err != nil {
+		return mapError(err)
+	}
+	if rows == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func orNil(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil
+	}
+	return *id
 }
 
 func (r *AccountSessionRepository) Delete(ctx context.Context, tokenHash string) error {

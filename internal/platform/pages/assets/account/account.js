@@ -10,6 +10,7 @@ let account = null
 let keys = null
 let newKey = null
 let devices = []
+let browsers = []
 let selected = null
 let pendingCode = null
 let wantsAccount = "firstAccount" in page.dataset
@@ -51,13 +52,21 @@ function askToSignIn(reason) {
 	;[...all("input", view)].find((input) => !input.value)?.focus()
 }
 
+function askAgain(failure) {
+	askToSignIn(failure.code)
+	const email = find('[data-view="sign-in"] [data-field="email"]')
+	if (failure.code !== "session_not_recent" || email.value) return
+	email.value = failure.answer.email
+	find('[data-view="sign-in"] [data-field="password"]').focus()
+}
+
 function size(bytes) {
 	const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"]
 	const step = bytes < 1 ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
 	return new Intl.NumberFormat(locale, { style: "unit", unit: units[step], maximumFractionDigits: 1 }).format(bytes / 1024 ** step)
 }
 
-function lastUsed(timestamp) {
+function daysAgo(timestamp) {
 	const date = new Date(timestamp)
 	const today = new Date()
 	const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.setHours(0, 0, 0, 0)) / day)
@@ -108,19 +117,33 @@ function drawDevices() {
 		? message("password_warning_opener", { device: opener.device_name })
 		: message("password_warning")
 	const template = find("[data-device]")
+	const rows = [
+		...devices.map((device) => ({ ...device, detail: message("last_used", { when: daysAgo(device.last_seen_at) }) })),
+		...browsers.map(({ id, browser, created_at: since, is_current: current }) => ({
+			id,
+			device_name: browser || message("browser"),
+			browser: true,
+			is_current: current,
+			detail: message("signed_in", { when: daysAgo(since) }),
+		})),
+	]
 	find("[data-devices]").replaceChildren(
-		...devices.map((device) => {
+		...rows.map((device) => {
 			const row = template.content.cloneNode(true)
 			find("[data-device-name]", row).textContent = device.device_name
-			find("[data-device-detail]", row).textContent = message("last_used", { when: lastUsed(device.last_seen_at) })
+			find("[data-device-detail]", row).textContent = device.detail
 			find("[data-device-current]", row).hidden = !device.is_current
+			if (device.browser) {
+				find("[data-device-current]", row).textContent = message("this_browser")
+				find('[data-do="rename-device"]', row).hidden = true
+			}
 			find('[data-do="sign-out-device"]', row).hidden = Boolean(device.is_current)
 			for (const button of all("button", row)) button.addEventListener("click", () => openDevice(button.dataset.do, device))
 			return row
 		}),
 	)
-	find("[data-devices]").hidden = devices.length === 0
-	find("[data-no-devices]").hidden = devices.length > 0
+	find("[data-devices]").hidden = rows.length === 0
+	find("[data-no-devices]").hidden = rows.length > 0
 }
 
 function drawPlan(usage) {
@@ -135,7 +158,9 @@ function drawPlan(usage) {
 }
 
 async function loadDevices(options) {
-	devices = (await web("GET", "/devices", options)).filter((device) => !device.revoked)
+	const [all, open] = await Promise.all([web("GET", "/devices", options), web("GET", "/sessions", options)])
+	devices = all.filter((device) => !device.revoked)
+	browsers = open
 	drawDevices()
 }
 
@@ -206,11 +231,13 @@ async function start() {
 		if (pendingCode) await openLink(false)
 		else await loadHome()
 	} catch (failure) {
-		if (failure.code !== "session_expired") askToSignIn(failure.code)
+		if (failure.code !== "session_expired") askAgain(failure)
 		else if (wantsAccount) show("register")
 		else askToSignIn()
 	}
 }
+
+const signIn = (email, password) => web("POST", "/session", { json: { email, password, remember: Boolean(returnTo) } })
 
 async function withKeys(operation, input) {
 	drawKeys(await web("GET", "/me/keys"))
@@ -237,7 +264,7 @@ const status = (row, text) => {
 
 const actions = {
 	async "sign-in"({ email, password }) {
-		await web("POST", "/session", { json: { email, password: await authKeyFor(email, password) } })
+		await signIn(email, await authKeyFor(email, password))
 		await loadHome()
 	},
 	...setUpRegister({
@@ -249,7 +276,7 @@ const actions = {
 			wantsAccount = false
 			for (const input of all('[data-form="register"] input')) input.value = ""
 			try {
-				await web("POST", "/session", { json: { email, password: key } })
+				await signIn(email, key)
 				await loadHome()
 			} catch {
 				find('[data-form="sign-in"] [data-field="email"]').value = email
@@ -319,7 +346,7 @@ const actions = {
 		closeDialogs()
 	},
 	async "sign-out-device"() {
-		await web("DELETE", `/devices/${selected.id}`)
+		await web("DELETE", `/${selected.browser ? "sessions" : "devices"}/${selected.id}`)
 		await loadDevices()
 		closeDialogs()
 	},
@@ -339,6 +366,7 @@ function openDevice(action, device) {
 	const name = find("input", dialog)
 	if (name) name.value = device.device_name
 	write("device-question", message("device_out", { device: device.device_name }))
+	write("device-message", message(device.browser ? "browser_out" : "device_out_detail"))
 	dialog.showModal()
 }
 
@@ -393,7 +421,7 @@ async function run(form, action, button) {
 		const status = await action()
 		if (status) find("[data-status]", form).textContent = status
 	} catch (failure) {
-		if (failure.code === "session_expired") askToSignIn("session_expired")
+		if (["session_expired", "session_not_recent"].includes(failure.code)) askAgain(failure)
 		else if (failure.code === "other_account") await followOtherTab().catch(() => askToSignIn())
 		else find("[data-error]", form).textContent = message(failure.code, { size: size(Number(avatarMax)) })
 	} finally {
@@ -470,7 +498,7 @@ const reset = setUpReset({
 	leave: start,
 	async finish(email, password) {
 		try {
-			await web("POST", "/session", { json: { email, password } })
+			await signIn(email, password)
 			await loadHome()
 			status("password", message("password_changed"))
 		} catch {

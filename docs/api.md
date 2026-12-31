@@ -557,18 +557,19 @@ that is already signed in to the page shows that account. When registration is c
 ### /account/web
 
 Routes of the account page, and some of them of one website. The session is an `HttpOnly`,
-`SameSite=Strict` cookie that lasts one hour and gives access to nothing else: every other route still
+`SameSite=Strict` cookie that lasts one hour, or 30 days for who came from
+that website, and gives access to nothing else: every other route still
 needs `Authorization`. Requests from another origin get `403 cross_origin`, reads included, and a body
 that is not JSON gets `415 unsupported_media_type`.
 
 The website of `PITAYA_SERVER_SITE_URL` may read and end the session, and use `/me`, `/me/avatar`,
-`/me/email/verification`, `/devices` and `/usage`, with `credentials: "include"`. It gets
+`/me/email/verification`, `/sessions`, `/devices` and `/usage`, with `credentials: "include"`. It gets
 `403 cross_origin` on what opens a session or touches the password, the email or the keys, which stays on
 the page of the server.
 
 | Route | Purpose |
 |-------|---------|
-| `POST /account/web/session` | Sign in with `email` and `password` (the auth key), with the login throttle |
+| `POST /account/web/session` | Sign in with `email` and `password` (the auth key), with the login throttle. `remember: true` keeps the session for 30 days, and a sign-in over such a session of the same account keeps that |
 | `POST /account/web/session/link` | Sign in with the `code` of an app. `409 other_account` carries the `email` of the code when the browser is signed in to another account; send `replace_account: true` to go on |
 | `GET /account/web/session` | `{email, expires_at, from_app}`, or `401 session_expired` |
 | `DELETE /account/web/session` | Sign out |
@@ -576,8 +577,10 @@ the page of the server.
 | `PUT`, `DELETE /account/web/me/avatar` | As `/account/v1/me/avatar`; any other type than the four images is `415` |
 | `POST /account/web/me/email`, `/me/email/verification` | As `/account/v1/me/email` |
 | `PUT /account/web/me/password` | As `/account/v1/me/password`. The session that asks stays open, and so does the device that opened the page; the other sessions and devices are signed out. Without such a device, every device is |
-| `GET /account/web/me/keys` | As `/account/v1/me/keys` |
+| `GET /account/web/me/keys` | As `/account/v1/me/keys`. `401 session_not_recent`, with the `email`, when the person signed in more than an hour ago |
 | `PUT /account/web/me/recovery` | `{current_password, recovery_wrapped_private_key}` → `200` keys shape. `401 invalid_credentials` for a wrong password, `409 keys_not_set_up` without a private key wrapped by the password |
+| `GET /account/web/sessions` | The browsers that are signed in: `[{id, browser, created_at, expires_at, is_current}]`. `browser` is a name such as `Firefox, Linux`, or empty |
+| `DELETE /account/web/sessions/{sessionID}` | Sign out a browser |
 | `GET /account/web/devices`, `PATCH`, `DELETE /account/web/devices/{deviceID}` | As `/devices/v1`. `is_current` marks the device that opened the page, which cannot be removed here |
 | `GET /account/web/usage` | As `/subscription/v1/usage` |
 

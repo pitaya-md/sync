@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
+	"github.com/google/uuid"
 	"github.com/pitaya-md/sync/internal/domain"
 	"github.com/pitaya-md/sync/internal/platform/httpx"
 	"github.com/pitaya-md/sync/internal/platform/middleware"
@@ -71,6 +73,7 @@ type linkResponse struct {
 type signInRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Remember bool   `json:"remember,omitempty"`
 }
 
 type openLinkRequest struct {
@@ -82,6 +85,14 @@ type sessionResponse struct {
 	Email     string `json:"email"`
 	ExpiresAt string `json:"expires_at"`
 	FromApp   bool   `json:"from_app"`
+}
+
+type openSessionResponse struct {
+	ID        string `json:"id"`
+	Browser   string `json:"browser"`
+	CreatedAt string `json:"created_at"`
+	ExpiresAt string `json:"expires_at"`
+	IsCurrent bool   `json:"is_current"`
 }
 
 type otherAccountResponse struct {
@@ -128,6 +139,7 @@ func (h *Handler) SignIn(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := h.service.SignIn(r.Context(), SignInInput{
 		Email: req.Email, Password: req.Password, ClientIP: middleware.ClientIPFrom(r), CurrentToken: h.token(r),
+		Remember: req.Remember, Browser: browserName(r.UserAgent()),
 	})
 	h.finishSignIn(w, r, "account_page_sign_in", token, err)
 }
@@ -138,7 +150,7 @@ func (h *Handler) OpenLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := h.service.OpenLink(r.Context(), OpenLinkInput{
-		Code: req.Code, CurrentToken: h.token(r), ReplaceAccount: req.ReplaceAccount,
+		Code: req.Code, Browser: browserName(r.UserAgent()), CurrentToken: h.token(r), ReplaceAccount: req.ReplaceAccount,
 	})
 	var other *OtherAccountError
 	if errors.As(err, &other) {
@@ -159,7 +171,7 @@ func (h *Handler) finishSignIn(w http.ResponseWriter, r *http.Request, operation
 		return
 	}
 	telemetry.AuthAttempt(r.Context(), operation, "ok")
-	h.setCookie(w, token, int(domain.AccountSessionTTL.Seconds()))
+	h.setCookie(w, token, int(time.Until(session.ExpiresAt).Round(time.Second).Seconds()))
 	httpx.WriteJSON(w, http.StatusOK, newSessionResponse(session))
 }
 
@@ -178,6 +190,36 @@ func (h *Handler) SignOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.setCookie(w, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) ListSessions(w http.ResponseWriter, r *http.Request) {
+	sessions, err := h.service.Sessions(r.Context(), httpx.ClaimsFromContext(r.Context()).UserID)
+	if err != nil {
+		httpx.WriteInternalError(w)
+		return
+	}
+	current := httpx.AccountSessionHash(r.Context())
+	response := make([]openSessionResponse, 0, len(sessions))
+	for _, session := range sessions {
+		response = append(response, openSessionResponse{
+			ID: session.ID.String(), Browser: session.Browser, IsCurrent: session.TokenHash == current,
+			CreatedAt: session.CreatedAt.UTC().Format(time.RFC3339), ExpiresAt: session.ExpiresAt.UTC().Format(time.RFC3339),
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, response)
+}
+
+func (h *Handler) EndSession(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "sessionID"))
+	if err != nil {
+		httpx.WriteErrorWithCode(w, http.StatusBadRequest, "invalid session id", "invalid_input")
+		return
+	}
+	if err := h.service.EndSession(r.Context(), httpx.ClaimsFromContext(r.Context()).UserID, id); err != nil {
+		h.writeError(w, r, "account_page_end_session", err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -245,6 +287,23 @@ func (h *Handler) RequireSession(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(httpx.WithAccountSession(r.Context(), session)))
+	})
+}
+
+func (h *Handler) RequireRecentSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, err := h.service.Current(r.Context(), h.token(r))
+		if err != nil {
+			h.writeSessionError(w, err)
+			return
+		}
+		if !session.Recent(time.Now()) {
+			httpx.WriteJSON(w, http.StatusUnauthorized, otherAccountResponse{
+				Error: "sign in again to go on", Code: "session_not_recent", Email: session.Email,
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
