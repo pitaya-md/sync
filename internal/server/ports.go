@@ -138,14 +138,13 @@ type RefreshTokenRepository interface {
 type SubscriptionRepository interface {
 	Create(ctx context.Context, s *domain.Subscription) error
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Subscription, error)
+	GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Subscription, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.Subscription, error)
 	GetByExternalSubscriptionID(ctx context.Context, externalID string) (*domain.Subscription, error)
 	GetByExternalCheckoutID(ctx context.Context, externalID string) (*domain.Subscription, error)
 	GetByExternalCustomerID(ctx context.Context, externalID string) (*domain.Subscription, error)
 	Update(ctx context.Context, s *domain.Subscription) error
 	CreateWebhookEvent(ctx context.Context, e *domain.SubscriptionWebhookEvent) error
-	MarkWebhookEventProcessed(ctx context.Context, id string, processedAt time.Time) error
-	DeleteWebhookEvent(ctx context.Context, id string) error
 }
 
 type SyncEventRepository interface {

@@ -1,0 +1,96 @@
+package stripetest
+
+import (
+	"context"
+	"fmt"
+	"sync"
+
+	"github.com/pitaya-md/sync/internal/domain"
+	"github.com/pitaya-md/sync/internal/subscription"
+)
+
+type Gateway struct {
+	mu            sync.Mutex
+	customers     int
+	checkouts     map[string]subscription.Checkout
+	subscriptions map[string]subscription.StripeSubscription
+
+	CheckoutErr  error
+	ReadErr      error
+	LastCheckout subscription.CheckoutInput
+}
+
+func NewGateway() *Gateway {
+	return &Gateway{
+		checkouts:     make(map[string]subscription.Checkout),
+		subscriptions: make(map[string]subscription.StripeSubscription),
+	}
+}
+
+func (g *Gateway) CreateCustomer(context.Context, subscription.CustomerInput) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.customers++
+	return fmt.Sprintf("cus_%d", g.customers), nil
+}
+
+func (g *Gateway) CreateSubscriptionCheckout(_ context.Context, input subscription.CheckoutInput) (*subscription.Checkout, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.CheckoutErr != nil {
+		return nil, g.CheckoutErr
+	}
+	g.LastCheckout = input
+	id := fmt.Sprintf("cs_%d", len(g.checkouts)+1)
+	checkout := subscription.Checkout{ID: id, URL: "https://checkout.stripe.test/" + id, Open: true}
+	g.checkouts[id] = checkout
+	return &checkout, nil
+}
+
+func (g *Gateway) GetCheckout(_ context.Context, id string) (*subscription.Checkout, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return read(g.ReadErr, g.checkouts, id)
+}
+
+func (g *Gateway) GetSubscription(_ context.Context, id string) (*subscription.StripeSubscription, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return read(g.ReadErr, g.subscriptions, id)
+}
+
+func read[T any](readErr error, stored map[string]T, id string) (*T, error) {
+	if readErr != nil {
+		return nil, readErr
+	}
+	found, ok := stored[id]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return &found, nil
+}
+
+func (g *Gateway) Pay(checkoutID string, paid subscription.StripeSubscription) {
+	g.Put(paid)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.checkouts[checkoutID] = subscription.Checkout{ID: checkoutID, SubscriptionID: paid.ID}
+}
+
+func (g *Gateway) Put(current subscription.StripeSubscription) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.subscriptions[current.ID] = current
+}
+
+func (g *Gateway) Customers() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.customers
+}
+
+func (g *Gateway) Checkouts() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.checkouts)
+}

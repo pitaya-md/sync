@@ -54,8 +54,10 @@ func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscription
 	return err
 }
 
-const createWebhookEvent = `-- name: CreateWebhookEvent :exec
-INSERT INTO subscription_webhook_events (id, event_type, processed_at, created_at) VALUES ($1, $2, $3, $4)
+const createWebhookEvent = `-- name: CreateWebhookEvent :execrows
+INSERT INTO subscription_webhook_events (id, event_type, processed_at, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO NOTHING
 `
 
 type CreateWebhookEventParams struct {
@@ -65,23 +67,17 @@ type CreateWebhookEventParams struct {
 	CreatedAt   time.Time
 }
 
-func (q *Queries) CreateWebhookEvent(ctx context.Context, arg CreateWebhookEventParams) error {
-	_, err := q.db.Exec(ctx, createWebhookEvent,
+func (q *Queries) CreateWebhookEvent(ctx context.Context, arg CreateWebhookEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createWebhookEvent,
 		arg.ID,
 		arg.EventType,
 		arg.ProcessedAt,
 		arg.CreatedAt,
 	)
-	return err
-}
-
-const deleteWebhookEvent = `-- name: DeleteWebhookEvent :exec
-DELETE FROM subscription_webhook_events WHERE id = $1
-`
-
-func (q *Queries) DeleteWebhookEvent(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, deleteWebhookEvent, id)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getSubscription = `-- name: GetSubscription :one
@@ -214,21 +210,30 @@ func (q *Queries) GetSubscriptionByUser(ctx context.Context, userID uuid.UUID) (
 	return i, err
 }
 
-const markWebhookEventProcessed = `-- name: MarkWebhookEventProcessed :execrows
-UPDATE subscription_webhook_events SET processed_at = $1 WHERE id = $2
+const getSubscriptionForUpdate = `-- name: GetSubscriptionForUpdate :one
+SELECT id, user_id, external_customer_id, external_subscription_id, status, current_period_start, current_period_end, created_at, updated_at, external_checkout_id, entitlement_expires_at, billing_cycle, plan_product_id, last_event_at FROM subscriptions WHERE id = $1 FOR UPDATE
 `
 
-type MarkWebhookEventProcessedParams struct {
-	ProcessedAt *time.Time
-	ID          string
-}
-
-func (q *Queries) MarkWebhookEventProcessed(ctx context.Context, arg MarkWebhookEventProcessedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markWebhookEventProcessed, arg.ProcessedAt, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) GetSubscriptionForUpdate(ctx context.Context, id uuid.UUID) (Subscription, error) {
+	row := q.db.QueryRow(ctx, getSubscriptionForUpdate, id)
+	var i Subscription
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ExternalCustomerID,
+		&i.ExternalSubscriptionID,
+		&i.Status,
+		&i.CurrentPeriodStart,
+		&i.CurrentPeriodEnd,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ExternalCheckoutID,
+		&i.EntitlementExpiresAt,
+		&i.BillingCycle,
+		&i.PlanProductID,
+		&i.LastEventAt,
+	)
+	return i, err
 }
 
 const updateSubscription = `-- name: UpdateSubscription :execrows

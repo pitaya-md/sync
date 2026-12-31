@@ -2,7 +2,6 @@ package subscription
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/pitaya-md/sync/internal/domain"
@@ -11,14 +10,13 @@ import (
 type SubscriptionRepository interface {
 	Create(ctx context.Context, sub *domain.Subscription) error
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Subscription, error)
+	GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Subscription, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.Subscription, error)
 	Update(ctx context.Context, sub *domain.Subscription) error
 	GetByExternalSubscriptionID(ctx context.Context, externalID string) (*domain.Subscription, error)
 	GetByExternalCheckoutID(ctx context.Context, externalID string) (*domain.Subscription, error)
 	GetByExternalCustomerID(ctx context.Context, externalID string) (*domain.Subscription, error)
 	CreateWebhookEvent(ctx context.Context, event *domain.SubscriptionWebhookEvent) error
-	MarkWebhookEventProcessed(ctx context.Context, id string, processedAt time.Time) error
-	DeleteWebhookEvent(ctx context.Context, id string) error
 }
 
 type UserRepository interface {

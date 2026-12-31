@@ -9,97 +9,74 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/pitaya-md/sync/internal/devops"
 	"github.com/pitaya-md/sync/internal/domain"
 	"github.com/pitaya-md/sync/internal/platform/fake"
 	"github.com/pitaya-md/sync/internal/subscription"
+	"github.com/pitaya-md/sync/internal/subscription/stripetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-type fakeGateway struct {
-	mu            sync.Mutex
-	customerID    string
-	checkoutURL   string
-	checkoutID    string
-	err           error
-	customerErr   error
-	checkoutErr   error
-	customerCalls int
-	checkoutCalls int
-	customerInput subscription.CustomerInput
-	input         subscription.CheckoutInput
-}
+const pricingPage = "https://site.pitaya.local/pricing"
 
-func (g *fakeGateway) CreateCustomer(_ context.Context, input subscription.CustomerInput) (string, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.customerCalls++
-	g.customerInput = input
-	if g.customerErr != nil {
-		return "", g.customerErr
-	}
-	if g.err != nil {
-		return "", g.err
-	}
-	return g.customerID, nil
-}
-
-func (g *fakeGateway) CreateSubscriptionCheckout(_ context.Context, input subscription.CheckoutInput) (*subscription.Checkout, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.checkoutCalls++
-	g.input = input
-	if g.checkoutErr != nil {
-		return nil, g.checkoutErr
-	}
-	if g.err != nil {
-		return nil, g.err
-	}
-	return &subscription.Checkout{ID: g.checkoutID, URL: g.checkoutURL}, nil
-}
-
-func newTestSubscriptionService(subRepo *fake.SubscriptionRepository, gateway *fakeGateway, users *fake.UserRepository, notifiers ...devops.Notifier) *subscription.Service {
-	deps := subscription.Deps{Subscriptions: subRepo, Gateway: gateway, Users: users, PlanProduct: "price_123", RenewalGrace: 48 * time.Hour}
-	if len(notifiers) > 0 {
-		deps.DevOps = notifiers[0]
-	}
-	return subscription.NewService(deps)
-}
-
-func webhookSignatureTime() time.Time {
-	return time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-}
-
-func activeWebhookInput(eventID string, event string, externalSubID string, externalID string) subscription.SubscriptionWebhookInput {
-	return subscription.SubscriptionWebhookInput{
-		EventID:                eventID,
-		Event:                  event,
-		ExternalSubscriptionID: externalSubID,
-		ExternalID:             externalID,
-		Status:                 "ACTIVE",
-		Frequency:              "MONTHLY",
-		OccurredAt:             webhookSignatureTime(),
-	}
-}
+var (
+	periodStart = time.Now().UTC().Truncate(time.Second)
+	periodEnd   = periodStart.AddDate(0, 1, 0)
+)
 
 type subscriptionTestSetup struct {
-	uc      *subscription.Service
-	subRepo *fake.SubscriptionRepository
-	users   *fake.UserRepository
-	gateway *fakeGateway
+	uc       *subscription.Service
+	subRepo  *fake.SubscriptionRepository
+	users    *fake.UserRepository
+	stripe   *stripetest.Gateway
+	notifier *recordingDevOpsNotifier
 }
 
 func newSubscriptionTestSetup() *subscriptionTestSetup {
-	subRepo := fake.NewSubscriptionRepository()
-	users := fake.NewUserRepository()
-	gateway := &fakeGateway{
-		customerID:  "cust_123",
-		checkoutURL: "https://checkout.stripe.com/c/pay/cs_test_123",
-		checkoutID:  "cs_test_123",
+	s := &subscriptionTestSetup{
+		subRepo:  fake.NewSubscriptionRepository(),
+		users:    fake.NewUserRepository(),
+		stripe:   stripetest.NewGateway(),
+		notifier: &recordingDevOpsNotifier{},
 	}
-	uc := newTestSubscriptionService(subRepo, gateway, users)
-	return &subscriptionTestSetup{uc: uc, subRepo: subRepo, users: users, gateway: gateway}
+	s.uc = subscription.NewService(subscription.Deps{
+		Subscriptions: s.subRepo, Gateway: s.stripe, Users: s.users, DevOps: s.notifier,
+		PlanProduct: "price_123", SiteURL: "https://site.pitaya.local", RenewalGrace: 48 * time.Hour,
+	})
+	return s
+}
+
+func (s *subscriptionTestSetup) checkout(user *domain.User) (string, error) {
+	output, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{UserID: user.ID, ReturnURL: pricingPage})
+	if err != nil {
+		return "", err
+	}
+	return output.CheckoutURL, nil
+}
+
+func (s *subscriptionTestSetup) startCheckout(t *testing.T) (*domain.User, *domain.Subscription) {
+	t.Helper()
+	user := createTestUser(t, s.users)
+	_, err := s.checkout(user)
+	require.NoError(t, err)
+	return user, s.stored(t, user.ID)
+}
+
+func (s *subscriptionTestSetup) stored(t *testing.T, userID uuid.UUID) *domain.Subscription {
+	t.Helper()
+	sub, err := s.subRepo.GetByUserID(context.Background(), userID)
+	require.NoError(t, err)
+	return sub
+}
+
+func (s *subscriptionTestSetup) event(sub *domain.Subscription, id, externalID string, at time.Time) (*subscription.SubscriptionWebhookOutput, error) {
+	return s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{
+		EventID: id, Event: "customer.subscription.updated", ExternalSubscriptionID: externalID, ExternalID: sub.ID.String(), OccurredAt: at,
+	})
+}
+
+func inStripe(id, status string) subscription.StripeSubscription {
+	return subscription.StripeSubscription{ID: id, Status: status, PriceID: "price_123", Frequency: "MONTHLY", PeriodStart: periodStart, PeriodEnd: periodEnd}
 }
 
 func createTestUser(t *testing.T, users *fake.UserRepository) *domain.User {
@@ -182,347 +159,210 @@ func TestCheckActive_CancelledSubscription(t *testing.T) {
 	assert.ErrorIs(t, err, domain.ErrSubscriptionExpired)
 }
 
-func TestCreateCheckout_Success(t *testing.T) {
+func TestCheckoutOpensAStripePage(t *testing.T) {
 	s := newSubscriptionTestSetup()
 	user := createTestUser(t, s.users)
-	notifier := &recordingDevOpsNotifier{}
-	s.uc = newTestSubscriptionService(s.subRepo, s.gateway, s.users, notifier)
 
-	output, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{
-		UserID:    user.ID,
-		ReturnURL: "https://app.pitaya.local/settings",
-	})
+	address, err := s.checkout(user)
 	require.NoError(t, err)
-	assert.Equal(t, "https://checkout.stripe.com/c/pay/cs_test_123", output.CheckoutURL)
 
-	sub, err := s.subRepo.GetByUserID(context.Background(), user.ID)
-	require.NoError(t, err)
+	sub := s.stored(t, user.ID)
+	assert.Equal(t, "https://checkout.stripe.test/cs_1", address)
 	assert.Equal(t, domain.SubscriptionStatusPending, sub.Status)
-	assert.Equal(t, "cust_123", sub.ExternalCustomerID)
-	assert.Equal(t, "cs_test_123", sub.ExternalCheckoutID)
-	assert.Equal(t, "price_123", sub.PlanProductID)
-	assert.Equal(t, user.ID, s.gateway.customerInput.UserID)
-	assert.Equal(t, user.Email, s.gateway.customerInput.Email)
-	assert.Equal(t, sub.ID.String(), s.gateway.input.ExternalID)
-	assert.Equal(t, sub.ID.String(), s.gateway.input.Metadata["subscription_id"])
-	assert.Equal(t, user.ID.String(), s.gateway.input.Metadata["user_id"])
-	require.Len(t, notifier.events, 1)
-	assert.Equal(t, "subscription.checkout_created", notifier.events[0].Type)
-	assert.Equal(t, user.ID, notifier.events[0].UserID)
-	assert.Equal(t, "cs_test_123", notifier.events[0].Fields["checkout_id"])
-	assert.Equal(t, "price_123", notifier.events[0].Fields["plan_product_id"])
+	assert.Equal(t, "cs_1", sub.ExternalCheckoutID)
+	assert.Equal(t, sub.ID.String(), s.stripe.LastCheckout.ExternalID)
+	assert.Equal(t, sub.ExternalCustomerID, s.stripe.LastCheckout.CustomerID)
+	assert.Equal(t, user.ID.String(), s.stripe.LastCheckout.Metadata["user_id"])
+	require.Len(t, s.notifier.events, 1)
+	assert.Equal(t, "subscription.checkout_created", s.notifier.events[0].Type)
 }
 
-func TestCreateCheckout_MissingReturnURL(t *testing.T) {
+func TestCheckoutReturnsOnlyToTheSite(t *testing.T) {
 	s := newSubscriptionTestSetup()
 	user := createTestUser(t, s.users)
-
-	_, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{
-		UserID:    user.ID,
-		ReturnURL: "",
-	})
-	assert.ErrorIs(t, err, domain.ErrInvalidInput)
-}
-
-func TestCreateCheckout_ReusesCustomerAfterCheckoutFailure(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	user := createTestUser(t, s.users)
-	s.gateway.checkoutErr = errors.New("subscription checkout only accepts products with cycle defined")
-
-	_, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{
-		UserID:    user.ID,
-		ReturnURL: "https://app.pitaya.local/settings",
-	})
-	require.Error(t, err)
-
-	_, err = s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{
-		UserID:    user.ID,
-		ReturnURL: "https://app.pitaya.local/settings",
-	})
-	require.Error(t, err)
-
-	sub, err := s.subRepo.GetByUserID(context.Background(), user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "cust_123", sub.ExternalCustomerID)
-	assert.Empty(t, sub.ExternalCheckoutID)
-	assert.Equal(t, domain.SubscriptionStatusPending, sub.Status)
-	assert.Equal(t, 1, s.gateway.customerCalls)
-	assert.Equal(t, 2, s.gateway.checkoutCalls)
-}
-
-func TestCreateCheckout_SerializesConcurrentRequestsForUser(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	user := createTestUser(t, s.users)
-	s.gateway.checkoutErr = errors.New("subscription checkout only accepts products with cycle defined")
-
-	var wg sync.WaitGroup
-	errs := make(chan error, 5)
-	for range 5 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{
-				UserID:    user.ID,
-				ReturnURL: "https://app.pitaya.local/settings",
-			})
-			errs <- err
-		}()
+	for _, address := range []string{"", "https://evil.example/pricing", "https://site.pitaya.local.evil.example/", "https://site.pitaya.local@evil.example/", "pitaya://billing"} {
+		_, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{UserID: user.ID, ReturnURL: address})
+		assert.ErrorIs(t, err, domain.ErrInvalidInput, address)
 	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
+	_, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{UserID: user.ID, ReturnURL: pricingPage, CompletionURL: "https://evil.example/"})
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
+	assert.Zero(t, s.stripe.Checkouts())
+}
+
+func TestCheckoutKeepsTheCustomerAfterAFailure(t *testing.T) {
+	s := newSubscriptionTestSetup()
+	user := createTestUser(t, s.users)
+	s.stripe.CheckoutErr = errors.New("stripe refused")
+	for range 2 {
+		_, err := s.checkout(user)
 		require.Error(t, err)
 	}
-
-	sub, err := s.subRepo.GetByUserID(context.Background(), user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "cust_123", sub.ExternalCustomerID)
-	assert.Empty(t, sub.ExternalCheckoutID)
-	assert.Equal(t, 1, s.gateway.customerCalls)
-	assert.Equal(t, 5, s.gateway.checkoutCalls)
+	assert.Equal(t, 1, s.stripe.Customers())
+	assert.NotEmpty(t, s.stored(t, user.ID).ExternalCustomerID)
 }
 
-func TestCreateCheckout_ExistingSubscription(t *testing.T) {
+func TestTabsShareOneOpenCheckout(t *testing.T) {
 	s := newSubscriptionTestSetup()
 	user := createTestUser(t, s.users)
-	now := time.Now()
-
-	existing := &domain.Subscription{
-		ID:                 uuid.New(),
-		UserID:             user.ID,
-		ExternalCustomerID: "cust_existing",
-		Status:             domain.SubscriptionStatusExpired,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+	addresses := make([]string, 5)
+	var wg sync.WaitGroup
+	for tab := range addresses {
+		wg.Go(func() { addresses[tab], _ = s.checkout(user) })
 	}
-	require.NoError(t, s.subRepo.Create(context.Background(), existing))
-
-	output, err := s.uc.CreateCheckout(context.Background(), subscription.CreateCheckoutInput{
-		UserID:    user.ID,
-		ReturnURL: "https://app.pitaya.local/settings",
-	})
-	require.NoError(t, err)
-	assert.NotEmpty(t, output.CheckoutURL)
-}
-
-func TestHandleWebhook_ActivatesSubscription(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	userID := uuid.New()
-	now := time.Now()
-	subID := uuid.New()
-	externalSubID := "sub_abc123"
-
-	sub := &domain.Subscription{
-		ID:                 subID,
-		UserID:             userID,
-		ExternalCustomerID: "cust_123",
-		Status:             domain.SubscriptionStatusPending,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+	wg.Wait()
+	for _, address := range addresses {
+		assert.Equal(t, "https://checkout.stripe.test/cs_1", address)
 	}
-	require.NoError(t, s.subRepo.Create(context.Background(), sub))
-
-	output, err := s.uc.HandleWebhook(context.Background(), activeWebhookInput("evt_1", "subscription.completed", externalSubID, subID.String()))
-	require.NoError(t, err)
-	require.True(t, output.Processed)
-	assert.Equal(t, userID, output.UserID)
-
-	updated, err := s.subRepo.GetByUserID(context.Background(), userID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.SubscriptionStatusActive, updated.Status)
-	assert.Equal(t, externalSubID, updated.ExternalSubscriptionID)
-	assert.Equal(t, "MONTHLY", updated.BillingCycle)
-	assert.Equal(t, webhookSignatureTime().AddDate(0, 1, 0), updated.CurrentPeriodEnd)
-	assert.Equal(t, webhookSignatureTime().AddDate(0, 1, 0).Add(48*time.Hour), updated.EntitlementExpiresAt)
+	assert.Equal(t, 1, s.stripe.Checkouts())
 }
 
-func TestHandleWebhook_ActivatesSubscriptionWithExplicitStripePeriod(t *testing.T) {
+func TestPaidCheckoutBlocksAnotherBeforeTheWebhookArrives(t *testing.T) {
 	s := newSubscriptionTestSetup()
-	userID := uuid.New()
-	now := time.Now()
-	subID := uuid.New()
-	periodStart := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	periodEnd := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	user, _ := s.startCheckout(t)
+	s.stripe.Pay("cs_1", inStripe("sub_1", "active"))
 
-	sub := &domain.Subscription{
-		ID:                 subID,
-		UserID:             userID,
-		ExternalCustomerID: "cus_123",
-		Status:             domain.SubscriptionStatusPending,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+	_, err := s.checkout(user)
+
+	assert.ErrorIs(t, err, domain.ErrAlreadySubscribed)
+	assert.Equal(t, 1, s.stripe.Checkouts())
+	assert.True(t, s.stored(t, user.ID).IsActive())
+}
+
+func TestCheckoutAfterTheSubscriptionEnded(t *testing.T) {
+	s := newSubscriptionTestSetup()
+	user, sub := s.startCheckout(t)
+	s.stripe.Pay("cs_1", inStripe("sub_1", "canceled"))
+	_, err := s.event(sub, "evt_1", "sub_1", time.Now())
+	require.NoError(t, err)
+
+	address, err := s.checkout(user)
+	require.NoError(t, err)
+	assert.Equal(t, "https://checkout.stripe.test/cs_2", address)
+
+	s.stripe.Pay("cs_2", inStripe("sub_2", "active"))
+	_, err = s.event(sub, "evt_2", "sub_2", time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, "sub_2", s.stored(t, user.ID).ExternalSubscriptionID)
+	assert.True(t, s.stored(t, user.ID).IsActive())
+}
+
+func TestWebhookStatusFollowsStripe(t *testing.T) {
+	for status, want := range map[string]struct {
+		status domain.SubscriptionStatus
+		active bool
+	}{
+		"active":             {domain.SubscriptionStatusActive, true},
+		"trialing":           {domain.SubscriptionStatusActive, true},
+		"past_due":           {domain.SubscriptionStatusActive, true},
+		"incomplete":         {domain.SubscriptionStatusPending, false},
+		"paused":             {domain.SubscriptionStatusPending, false},
+		"unpaid":             {domain.SubscriptionStatusCancelled, false},
+		"canceled":           {domain.SubscriptionStatusCancelled, false},
+		"incomplete_expired": {domain.SubscriptionStatusCancelled, false},
+	} {
+		t.Run(status, func(t *testing.T) {
+			s := newSubscriptionTestSetup()
+			user, sub := s.startCheckout(t)
+			s.stripe.Pay("cs_1", inStripe("sub_1", status))
+			_, err := s.event(sub, "evt_1", "sub_1", time.Now())
+			require.NoError(t, err)
+
+			got := s.stored(t, user.ID)
+			assert.Equal(t, want.status, got.Status)
+			assert.Equal(t, want.active, got.IsActive())
+			if want.active {
+				assert.Equal(t, periodEnd, got.CurrentPeriodEnd)
+				assert.Equal(t, periodEnd.Add(48*time.Hour), got.EntitlementExpiresAt)
+				assert.Equal(t, "MONTHLY", got.BillingCycle)
+			}
+		})
 	}
-	require.NoError(t, s.subRepo.Create(context.Background(), sub))
-
-	output, err := s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{
-		EventID:                "evt_stripe_period",
-		Event:                  "subscription.completed",
-		ExternalSubscriptionID: "sub_stripe",
-		ExternalID:             subID.String(),
-		ExternalCustomerID:     "cus_123",
-		Status:                 "active",
-		Frequency:              "MONTHLY",
-		CurrentPeriodStart:     periodStart,
-		CurrentPeriodEnd:       periodEnd,
-		PlanPriceID:            "price_123",
-		OccurredAt:             webhookSignatureTime(),
-	})
-	require.NoError(t, err)
-	require.True(t, output.Processed)
-
-	updated, err := s.subRepo.GetByUserID(context.Background(), userID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.SubscriptionStatusActive, updated.Status)
-	assert.Equal(t, periodStart, updated.CurrentPeriodStart)
-	assert.Equal(t, periodEnd, updated.CurrentPeriodEnd)
-	assert.Equal(t, periodEnd.Add(48*time.Hour), updated.EntitlementExpiresAt)
-	assert.Equal(t, "price_123", updated.PlanProductID)
 }
 
-func TestHandleWebhook_IncompleteSubscriptionDoesNotGrantAccess(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	userID := uuid.New()
+func TestWebhooksInAnyOrderEndInTheStateOfStripe(t *testing.T) {
 	now := time.Now()
-	subID := uuid.New()
+	for _, order := range [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+		t.Run(fmt.Sprint(order), func(t *testing.T) {
+			s := newSubscriptionTestSetup()
+			user, sub := s.startCheckout(t)
+			s.stripe.Pay("cs_1", inStripe("sub_1", "active"))
+			for _, position := range order {
+				_, err := s.event(sub, fmt.Sprintf("evt_%d", position), "sub_1", now.Add(time.Duration(position)*time.Second))
+				require.NoError(t, err)
+				assert.True(t, s.stored(t, user.ID).IsActive())
+			}
 
-	sub := &domain.Subscription{
-		ID:                 subID,
-		UserID:             userID,
-		ExternalCustomerID: "cus_123",
-		Status:             domain.SubscriptionStatusPending,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+			s.stripe.Put(inStripe("sub_1", "canceled"))
+			_, err := s.event(sub, "evt_late", "sub_1", now.Add(-time.Hour))
+			require.NoError(t, err)
+			assert.False(t, s.stored(t, user.ID).IsActive())
+		})
 	}
-	require.NoError(t, s.subRepo.Create(context.Background(), sub))
-
-	output, err := s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{
-		EventID:                "evt_incomplete",
-		Event:                  "subscription.pending",
-		ExternalSubscriptionID: "sub_incomplete",
-		ExternalID:             subID.String(),
-		ExternalCustomerID:     "cus_123",
-		Status:                 "incomplete",
-		OccurredAt:             webhookSignatureTime(),
-	})
-	require.NoError(t, err)
-	require.True(t, output.Processed)
-
-	updated, err := s.subRepo.GetByUserID(context.Background(), userID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.SubscriptionStatusPending, updated.Status)
-	assert.False(t, updated.IsActiveAt(webhookSignatureTime()))
 }
 
-func TestHandleWebhook_CancelledSubscription(t *testing.T) {
+func TestRepeatedWebhookHasNoSecondEffect(t *testing.T) {
 	s := newSubscriptionTestSetup()
-	userID := uuid.New()
-	now := time.Now()
-	externalSubID := "sub_cancel"
+	_, sub := s.startCheckout(t)
+	s.stripe.Pay("cs_1", inStripe("sub_1", "active"))
 
-	sub := &domain.Subscription{
-		ID:                     uuid.New(),
-		UserID:                 userID,
-		ExternalCustomerID:     "cust_123",
-		ExternalSubscriptionID: externalSubID,
-		Status:                 domain.SubscriptionStatusActive,
-		CurrentPeriodStart:     now.AddDate(0, 0, -15),
-		CurrentPeriodEnd:       now.AddDate(0, 0, 15),
-		CreatedAt:              now,
-		UpdatedAt:              now,
+	first, err := s.event(sub, "evt_1", "sub_1", time.Now())
+	require.NoError(t, err)
+	second, err := s.event(sub, "evt_1", "sub_1", time.Now())
+	require.NoError(t, err)
+
+	assert.True(t, first.Processed)
+	assert.False(t, second.Processed)
+	require.Len(t, s.notifier.events, 2)
+	assert.Equal(t, "subscription.completed", s.notifier.events[1].Type)
+}
+
+func TestEndOfAnotherSubscriptionKeepsTheCurrentOne(t *testing.T) {
+	s := newSubscriptionTestSetup()
+	user, sub := s.startCheckout(t)
+	s.stripe.Pay("cs_1", inStripe("sub_1", "active"))
+	_, err := s.event(sub, "evt_1", "sub_1", time.Now())
+	require.NoError(t, err)
+
+	for number, status := range []string{"canceled", "incomplete", "active"} {
+		s.stripe.Put(inStripe("sub_other", status))
+		_, err = s.event(sub, fmt.Sprintf("evt_other_%d", number), "sub_other", time.Now())
+		require.NoError(t, err)
+		assert.True(t, s.stored(t, user.ID).IsActive(), status)
+		assert.Equal(t, "sub_1", s.stored(t, user.ID).ExternalSubscriptionID, status)
 	}
-	require.NoError(t, s.subRepo.Create(context.Background(), sub))
-
-	output, err := s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{
-		EventID:                "evt_cancel",
-		Event:                  "subscription.cancelled",
-		ExternalSubscriptionID: externalSubID,
-		Status:                 "CANCELLED",
-		OccurredAt:             webhookSignatureTime(),
-	})
-	require.NoError(t, err)
-	require.True(t, output.Processed)
-
-	updated, err := s.subRepo.GetByUserID(context.Background(), userID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.SubscriptionStatusCancelled, updated.Status)
-	assert.Equal(t, webhookSignatureTime(), updated.EntitlementExpiresAt)
 }
 
-func TestHandleWebhook_EmptyID(t *testing.T) {
+func TestStripeOutageKeepsThePlanAndRetriesTheEvent(t *testing.T) {
 	s := newSubscriptionTestSetup()
-	_, err := s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{})
-	assert.ErrorIs(t, err, domain.ErrInvalidInput)
-}
+	user, sub := s.startCheckout(t)
+	s.stripe.Pay("cs_1", inStripe("sub_1", "active"))
+	_, err := s.event(sub, "evt_1", "sub_1", time.Now())
+	require.NoError(t, err)
+	before := s.stored(t, user.ID)
 
-func TestHandleWebhook_UnknownSubscription(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	output, err := s.uc.HandleWebhook(context.Background(), activeWebhookInput("evt_unknown", "subscription.completed", "unknown_sub_id", ""))
-	assert.NoError(t, err)
+	renewed := inStripe("sub_1", "active")
+	renewed.PeriodEnd = periodEnd.AddDate(0, 1, 0)
+	s.stripe.Put(renewed)
+	s.stripe.ReadErr = errors.New("stripe is down")
+	_, err = s.event(sub, "evt_2", "sub_1", time.Now())
+	require.Error(t, err)
+	assert.Equal(t, before, s.stored(t, user.ID))
+
+	s.stripe.ReadErr = nil
+	output, err := s.event(sub, "evt_2", "sub_1", time.Now())
+	require.NoError(t, err)
 	assert.True(t, output.Processed)
+	assert.Equal(t, renewed.PeriodEnd, s.stored(t, user.ID).CurrentPeriodEnd)
 }
 
-func TestHandleWebhook_DuplicateEventIsIgnored(t *testing.T) {
+func TestWebhookOfAnUnknownSubscriptionIsAccepted(t *testing.T) {
 	s := newSubscriptionTestSetup()
-	userID := uuid.New()
-	subID := uuid.New()
-	notifier := &recordingDevOpsNotifier{}
-	s.uc = newTestSubscriptionService(s.subRepo, s.gateway, s.users, notifier)
-	now := time.Now()
-	sub := &domain.Subscription{
-		ID:                 subID,
-		UserID:             userID,
-		ExternalCustomerID: "cust_123",
-		Status:             domain.SubscriptionStatusPending,
-		CreatedAt:          now,
-		UpdatedAt:          now,
-	}
-	require.NoError(t, s.subRepo.Create(context.Background(), sub))
-
-	input := activeWebhookInput("evt_duplicate", "subscription.completed", "sub_duplicate", subID.String())
-	first, err := s.uc.HandleWebhook(context.Background(), input)
+	output, err := s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{EventID: "evt", Event: "customer.subscription.updated", ExternalSubscriptionID: "sub_unknown"})
 	require.NoError(t, err)
-	require.True(t, first.Processed)
+	assert.True(t, output.Processed)
 
-	second, err := s.uc.HandleWebhook(context.Background(), input)
-	require.NoError(t, err)
-	require.False(t, second.Processed)
-	require.Len(t, notifier.events, 1)
-	assert.Equal(t, "subscription.completed", notifier.events[0].Type)
-}
-
-func TestHandleWebhook_TrialStartedUsesTrialEnd(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	userID := uuid.New()
-	subID := uuid.New()
-	now := time.Now()
-	trialEndsAt := webhookSignatureTime().AddDate(0, 0, 7)
-	sub := &domain.Subscription{
-		ID:                 subID,
-		UserID:             userID,
-		ExternalCustomerID: "cust_123",
-		Status:             domain.SubscriptionStatusPending,
-		CreatedAt:          now,
-		UpdatedAt:          now,
-	}
-	require.NoError(t, s.subRepo.Create(context.Background(), sub))
-
-	output, err := s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{
-		EventID:                "evt_trial",
-		Event:                  "subscription.trial_started",
-		ExternalSubscriptionID: "sub_trial",
-		ExternalID:             subID.String(),
-		Status:                 "ACTIVE",
-		Frequency:              "MONTHLY",
-		TrialEndsAt:            trialEndsAt,
-		OccurredAt:             webhookSignatureTime(),
-	})
-	require.NoError(t, err)
-	require.True(t, output.Processed)
-
-	updated, err := s.subRepo.GetByUserID(context.Background(), userID)
-	require.NoError(t, err)
-	assert.Equal(t, trialEndsAt, updated.CurrentPeriodEnd)
-	assert.Equal(t, trialEndsAt.Add(48*time.Hour), updated.EntitlementExpiresAt)
+	_, err = s.uc.HandleWebhook(context.Background(), subscription.SubscriptionWebhookInput{})
+	assert.ErrorIs(t, err, domain.ErrInvalidInput)
 }
 
 func TestGetStatus_Exists(t *testing.T) {
@@ -551,27 +391,4 @@ func TestGetStatus_NotFound(t *testing.T) {
 	s := newSubscriptionTestSetup()
 	_, err := s.uc.GetStatus(context.Background(), uuid.New())
 	assert.ErrorIs(t, err, domain.ErrNotFound)
-}
-
-func TestHandleWebhookIgnoresEventsOlderThanTheLastApplied(t *testing.T) {
-	s := newSubscriptionTestSetup()
-	userID, subID := uuid.New(), uuid.New()
-	now := time.Now()
-	require.NoError(t, s.subRepo.Create(context.Background(), &domain.Subscription{
-		ID: subID, UserID: userID, ExternalCustomerID: "cust_123", Status: domain.SubscriptionStatusPending, CreatedAt: now, UpdatedAt: now,
-	}))
-
-	cancelled := activeWebhookInput("evt_cancel", "subscription.cancelled", "sub_order", subID.String())
-	_, err := s.uc.HandleWebhook(context.Background(), cancelled)
-	require.NoError(t, err)
-
-	late := activeWebhookInput("evt_late", "subscription.completed", "sub_order", subID.String())
-	late.OccurredAt = cancelled.OccurredAt.Add(-time.Hour)
-	output, err := s.uc.HandleWebhook(context.Background(), late)
-	require.NoError(t, err)
-
-	assert.False(t, output.Processed)
-	stored, err := s.subRepo.GetByUserID(context.Background(), userID)
-	require.NoError(t, err)
-	assert.Equal(t, domain.SubscriptionStatusCancelled, stored.Status)
 }
