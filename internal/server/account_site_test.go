@@ -83,3 +83,46 @@ func TestAccountPageReturnsOnlyToTheWebsite(t *testing.T) {
 	without := newAccountPageStack(t)
 	assert.NotContains(t, without.do(http.MethodGet, "/account?return_to=/", nil, nil).Body.String(), "data-return-to")
 }
+
+func TestRememberedSessionsAreListedAndEnded(t *testing.T) {
+	c := newSiteStack(t)
+	app := c.session("lia@example.com")
+	signIn := func(remember bool, cookie map[string]string) (map[string]string, *http.Cookie) {
+		rec := c.json(http.MethodPost, "/account/web/session", map[string]any{"email": "lia@example.com", "password": "password123", "remember": remember}, cookie)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		cookieSet := sessionCookie(t, rec)
+		return shownPage(t, c, cookieSet), cookieSet
+	}
+	const month = 30 * 24 * 60 * 60
+	firefox := map[string]string{"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"}
+	first, cookie := signIn(true, firefox)
+	assert.InDelta(t, month, cookie.MaxAge, 5)
+	short, cookie := signIn(false, nil)
+	assert.InDelta(t, 3600, cookie.MaxAge, 5)
+	second, cookie := signIn(false, map[string]string{"Cookie": first["Cookie"]})
+	assert.InDelta(t, month, cookie.MaxAge, 5)
+	assert.Equal(t, http.StatusUnauthorized, pageSessionStatus(c, first))
+
+	open := decodeBody[[]map[string]any](t, c.do(http.MethodGet, "/account/web/sessions", nil, from(siteOrigin, second)))
+	require.Len(t, open, 2)
+	for _, session := range open {
+		if session["is_current"] == true {
+			continue
+		}
+		rec := c.do(http.MethodDelete, "/account/web/sessions/"+session["id"].(string), nil, from(siteOrigin, second))
+		assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	}
+	assert.Equal(t, http.StatusUnauthorized, pageSessionStatus(c, short))
+	assert.Equal(t, http.StatusOK, pageSessionStatus(c, second))
+
+	c.session("bia@example.com")
+	bia := signInToPage(t, c, "bia@example.com", "password123")
+	rec := c.do(http.MethodDelete, "/account/web/sessions/"+open[0]["id"].(string), nil, bia)
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+
+	rec = c.json(http.MethodPut, "/account/v1/me/password", map[string]string{
+		"current_password": "password123", "new_password": "another password", "kdf_salt": "AAAAAAAAAAAAAAAAAAAAAA==",
+	}, app)
+	require.Less(t, rec.Code, 300, rec.Body.String())
+	assert.Equal(t, http.StatusUnauthorized, pageSessionStatus(c, second))
+}

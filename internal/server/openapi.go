@@ -55,6 +55,7 @@ func registerAccountPage(api huma.API) {
 	account.DocumentPageKeys(api, op)
 	apidocs.Document[struct{}, apidocs.Body[account.AccountResponse]](api, withBody(op(http.MethodPut, "/me/avatar", "setAccountPageAvatar", "Upload an avatar", http.StatusOK, 400, 404, 413, 415), apidocs.BinaryBody("image/jpeg", "image/png", "image/gif", "image/webp")))
 	apidocs.Document[struct{}, struct{}](api, op(http.MethodDelete, "/me/avatar", "deleteAccountPageAvatar", "Remove the avatar", http.StatusNoContent, 404))
+	accountpage.DocumentSessions(api, op)
 	apidocs.Document[struct{}, apidocs.Body[[]device.DeviceResponse]](api, op(http.MethodGet, "/devices", "listAccountPageDevices", "List the devices", http.StatusOK))
 	apidocs.Document[devicePath, apidocs.Body[device.DeviceResponse]](api, withBody(op(http.MethodPatch, "/devices/{deviceID}", "renameAccountPageDevice", "Rename a device", http.StatusOK, 400, 404, 413, 415), apidocs.JSONBody("UpdateDeviceRequest")))
 	apidocs.Document[devicePath, struct{}](api, op(http.MethodDelete, "/devices/{deviceID}", "removeAccountPageDevice", "Sign out a device", http.StatusNoContent, 400, 404))

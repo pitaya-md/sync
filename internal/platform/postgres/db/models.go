@@ -113,6 +113,9 @@ type AccountSession struct {
 	UserID    uuid.UUID
 	DeviceID  *uuid.UUID
 	ExpiresAt time.Time
+	ID        uuid.UUID
+	CreatedAt time.Time
+	Browser   string
 }
 
 type AgentAccess struct {

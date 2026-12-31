@@ -42,14 +42,15 @@ func (q *Queries) CreateAccountPageLink(ctx context.Context, arg CreateAccountPa
 }
 
 const createAccountSessionForDevice = `-- name: CreateAccountSessionForDevice :exec
-INSERT INTO account_sessions (token_hash, user_id, device_id, expires_at)
-VALUES ($1, $2, $3::uuid, now() + make_interval(secs => $4::float8))
+INSERT INTO account_sessions (token_hash, user_id, device_id, browser, expires_at)
+VALUES ($1, $2, $3::uuid, $4, now() + make_interval(secs => $5::float8))
 `
 
 type CreateAccountSessionForDeviceParams struct {
 	TokenHash  string
 	UserID     uuid.UUID
 	DeviceID   uuid.UUID
+	Browser    string
 	TtlSeconds float64
 }
 
@@ -58,20 +59,22 @@ func (q *Queries) CreateAccountSessionForDevice(ctx context.Context, arg CreateA
 		arg.TokenHash,
 		arg.UserID,
 		arg.DeviceID,
+		arg.Browser,
 		arg.TtlSeconds,
 	)
 	return err
 }
 
 const createAccountSessionWithPassword = `-- name: CreateAccountSessionWithPassword :execrows
-INSERT INTO account_sessions (token_hash, user_id, expires_at)
-SELECT $1, u.id, now() + make_interval(secs => $2::float8)
-FROM users u WHERE u.id = $3 AND u.password_hash = $4
+INSERT INTO account_sessions (token_hash, user_id, browser, expires_at)
+SELECT $1, u.id, $2, now() + make_interval(secs => $3::float8)
+FROM users u WHERE u.id = $4 AND u.password_hash = $5
 FOR SHARE
 `
 
 type CreateAccountSessionWithPasswordParams struct {
 	TokenHash    string
+	Browser      string
 	TtlSeconds   float64
 	UserID       uuid.UUID
 	PasswordHash string
@@ -80,6 +83,7 @@ type CreateAccountSessionWithPasswordParams struct {
 func (q *Queries) CreateAccountSessionWithPassword(ctx context.Context, arg CreateAccountSessionWithPasswordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, createAccountSessionWithPassword,
 		arg.TokenHash,
+		arg.Browser,
 		arg.TtlSeconds,
 		arg.UserID,
 		arg.PasswordHash,
@@ -129,6 +133,23 @@ DELETE FROM account_sessions WHERE token_hash = $1
 func (q *Queries) DeleteAccountSession(ctx context.Context, tokenHash string) error {
 	_, err := q.db.Exec(ctx, deleteAccountSession, tokenHash)
 	return err
+}
+
+const deleteAccountSessionByID = `-- name: DeleteAccountSessionByID :execrows
+DELETE FROM account_sessions WHERE user_id = $1 AND id = $2
+`
+
+type DeleteAccountSessionByIDParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) DeleteAccountSessionByID(ctx context.Context, arg DeleteAccountSessionByIDParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccountSessionByID, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteAccountSessionsByDevice = `-- name: DeleteAccountSessionsByDevice :exec
@@ -184,7 +205,7 @@ func (q *Queries) DeleteExpiredAccountSessions(ctx context.Context) (int64, erro
 }
 
 const getAccountSession = `-- name: GetAccountSession :one
-SELECT s.user_id, s.device_id, s.expires_at, u.email
+SELECT s.id, s.user_id, s.device_id, s.browser, s.created_at, s.expires_at, u.email
 FROM account_sessions s
 JOIN users u ON u.id = s.user_id
 LEFT JOIN devices d ON d.id = s.device_id
@@ -192,8 +213,11 @@ WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT COALESCE(d.revoked, fal
 `
 
 type GetAccountSessionRow struct {
+	ID        uuid.UUID
 	UserID    uuid.UUID
 	DeviceID  *uuid.UUID
+	Browser   string
+	CreatedAt time.Time
 	ExpiresAt time.Time
 	Email     string
 }
@@ -202,12 +226,64 @@ func (q *Queries) GetAccountSession(ctx context.Context, tokenHash string) (GetA
 	row := q.db.QueryRow(ctx, getAccountSession, tokenHash)
 	var i GetAccountSessionRow
 	err := row.Scan(
+		&i.ID,
 		&i.UserID,
 		&i.DeviceID,
+		&i.Browser,
+		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.Email,
 	)
 	return i, err
+}
+
+const listAccountSessions = `-- name: ListAccountSessions :many
+SELECT s.id, s.token_hash, s.user_id, s.device_id, s.browser, s.created_at, s.expires_at, u.email
+FROM account_sessions s
+JOIN users u ON u.id = s.user_id
+LEFT JOIN devices d ON d.id = s.device_id
+WHERE s.user_id = $1 AND s.expires_at > now() AND NOT COALESCE(d.revoked, false)
+ORDER BY s.created_at DESC
+`
+
+type ListAccountSessionsRow struct {
+	ID        uuid.UUID
+	TokenHash string
+	UserID    uuid.UUID
+	DeviceID  *uuid.UUID
+	Browser   string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	Email     string
+}
+
+func (q *Queries) ListAccountSessions(ctx context.Context, userID uuid.UUID) ([]ListAccountSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listAccountSessions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountSessionsRow{}
+	for rows.Next() {
+		var i ListAccountSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TokenHash,
+			&i.UserID,
+			&i.DeviceID,
+			&i.Browser,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockAccountPageLink = `-- name: LockAccountPageLink :one

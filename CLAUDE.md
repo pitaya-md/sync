@@ -160,6 +160,9 @@ struct (`NewService(Deps{...})`). Shared infrastructure lives under `platform/`.
   looking for the account. Rows hold only HMACs. The email skips the outbox, because the person must know when
   it did not leave; `Release` then gives the send back. The registrations limit per IP sits on the code route
 - Account page sessions (`accountpage/`, `account_sessions`) are a cookie that only `/account/web/*` reads.
+  A session lasts one hour, or 30 days with `remember` (who came from the website). What hands out key material
+  without asking for the password, such as `GET /account/web/me/keys`, needs `RequireRecentSession`: signed in less than
+  an hour ago. A sign-in over a remembered session of the same account stays remembered.
   The website of `PITAYA_SERVER_SITE_URL` may use the routes behind `SameOriginOrSite`; whatever opens a session or
   touches the password, the email or the keys stays behind `SameOrigin`, because the website runs scripts of others.
   An address of the website that a request names goes through `domain.SiteURL.Owns`.

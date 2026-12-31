@@ -153,7 +153,7 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 			r.Use(guard.user)
 			r.With(sensitive, accountpage.JSONOnly).Post("/me/email", h.account.RequestEmailChange)
 			r.With(sensitive, accountpage.JSONOnly).Put("/me/password", h.account.ChangePassword)
-			r.Get("/me/keys", h.account.GetKeys)
+			r.With(h.accountPage.RequireRecentSession).Get("/me/keys", h.account.GetKeys)
 			r.With(sensitive, accountpage.JSONOnly).Put("/me/recovery", h.account.ReplaceRecoveryKey)
 		})
 		r.Group(func(r chi.Router) {
@@ -165,6 +165,8 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 			r.With(verification, sensitive).Post("/me/email/verification", h.account.SendEmailVerification)
 			r.With(avatars, guard.avatarBody, accountpage.ImageOnly).Put("/me/avatar", h.account.SetAvatar)
 			r.With(avatars).Delete("/me/avatar", h.account.DeleteAvatar)
+			r.Get("/sessions", h.accountPage.ListSessions)
+			r.Delete("/sessions/{sessionID}", h.accountPage.EndSession)
 			r.Get("/devices", h.device.List)
 			r.With(accountpage.JSONOnly).Patch("/devices/{deviceID}", h.device.Update)
 			r.Delete("/devices/{deviceID}", h.device.Revoke)

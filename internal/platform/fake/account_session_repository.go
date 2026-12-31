@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -57,21 +58,49 @@ func (r *AccountSessionRepository) DeleteLink(_ context.Context, codeHash string
 	return nil
 }
 
-func (r *AccountSessionRepository) CreateWithPassword(ctx context.Context, tokenHash string, userID uuid.UUID, passwordHash string) error {
-	user, err := r.users.GetByID(ctx, userID)
+func (r *AccountSessionRepository) CreateWithPassword(ctx context.Context, session domain.NewAccountSession, passwordHash string) error {
+	user, err := r.users.GetByID(ctx, session.UserID)
 	if err != nil || user.PasswordHash != passwordHash {
 		return domain.ErrInvalidCredentials
 	}
-	return r.CreateForDevice(ctx, tokenHash, userID, uuid.Nil)
+	return r.CreateForDevice(ctx, session)
 }
 
-func (r *AccountSessionRepository) CreateForDevice(_ context.Context, tokenHash string, userID, deviceID uuid.UUID) error {
+func (r *AccountSessionRepository) CreateForDevice(_ context.Context, session domain.NewAccountSession) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sessions[tokenHash] = domain.AccountSession{
-		TokenHash: tokenHash, UserID: userID, DeviceID: deviceID, ExpiresAt: time.Now().Add(domain.AccountSessionTTL),
+	now := time.Now()
+	r.sessions[session.TokenHash] = domain.AccountSession{
+		ID: uuid.New(), TokenHash: session.TokenHash, UserID: session.UserID, DeviceID: session.DeviceID, Browser: session.Browser,
+		CreatedAt: now, ExpiresAt: now.Add(session.TTL()),
 	}
 	return nil
+}
+
+func (r *AccountSessionRepository) List(_ context.Context, userID uuid.UUID) ([]domain.AccountSession, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	var sessions []domain.AccountSession
+	for _, session := range r.sessions {
+		if session.UserID == userID && now.Before(session.ExpiresAt) {
+			sessions = append(sessions, session)
+		}
+	}
+	slices.SortFunc(sessions, func(a, b domain.AccountSession) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return sessions, nil
+}
+
+func (r *AccountSessionRepository) DeleteByID(_ context.Context, userID, id uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for hash, session := range r.sessions {
+		if session.UserID == userID && session.ID == id {
+			delete(r.sessions, hash)
+			return nil
+		}
+	}
+	return domain.ErrNotFound
 }
 
 func (r *AccountSessionRepository) Get(ctx context.Context, tokenHash string) (*domain.AccountSession, error) {
