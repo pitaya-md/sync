@@ -59,6 +59,10 @@ func registerAccountPage(api huma.API) {
 	apidocs.Document[devicePath, apidocs.Body[device.DeviceResponse]](api, withBody(op(http.MethodPatch, "/devices/{deviceID}", "renameAccountPageDevice", "Rename a device", http.StatusOK, 400, 404, 413, 415), apidocs.JSONBody("UpdateDeviceRequest")))
 	apidocs.Document[devicePath, struct{}](api, op(http.MethodDelete, "/devices/{deviceID}", "removeAccountPageDevice", "Sign out a device", http.StatusNoContent, 400, 404))
 	apidocs.Document[struct{}, apidocs.Body[subscription.UsageResponse]](api, op(http.MethodGet, "/usage", "getAccountPageUsage", "Get plan and usage", http.StatusOK, 404))
+	apidocs.Document[struct{}, apidocs.Body[subscription.BillingResponse]](api, op(http.MethodGet, "/billing", "getAccountPageBilling", "Get the paid plan as Stripe knows it", http.StatusOK, 404))
+	apidocs.Document[struct{}, apidocs.Body[subscription.BillingResponse]](api, op(http.MethodPost, "/billing/refresh", "refreshAccountPageBilling", "Read the paid plan from Stripe and store it", http.StatusOK, 404))
+	apidocs.Document[struct{}, apidocs.Body[subscription.CreateCheckoutResponse]](api, withBody(op(http.MethodPost, "/billing/checkout", "createAccountPageCheckout", "Open the payment page of Stripe", http.StatusOK, 400, 404, 413, 415), apidocs.JSONBody("CreateCheckoutRequest")))
+	apidocs.Document[apidocs.Body[subscription.PortalRequest], apidocs.Body[subscription.PortalResponse]](api, op(http.MethodPost, "/billing/portal", "openAccountPagePortal", "Open the billing pages of Stripe: card, invoices or cancel", http.StatusOK, 400, 402, 404, 413, 415))
 }
 
 func GenerateOpenAPI() []byte {

@@ -66,3 +66,28 @@ func TestSubscriptionAcrossInstances(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, stored.IsActive())
 }
+
+func TestReadingThePlanDoesNotWaitForAChangeInStripe(t *testing.T) {
+	pool := integrationPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	userID, _ := seedVault(t, pool)
+	subs := postgres.NewSubscriptionRepository(pool)
+	service := subscription.NewService(subscription.Deps{
+		Subscriptions: subs, Gateway: stripetest.NewGateway(), Users: postgres.NewUserRepository(pool),
+		Tx: postgres.NewTransactor(pool), SiteURL: "https://site.pitaya.local",
+	})
+	_, err := service.CreateCheckout(ctx, subscription.CreateCheckoutInput{UserID: userID, ReturnURL: "https://site.pitaya.local/pricing"})
+	require.NoError(t, err)
+	stored, err := subs.GetByUserID(ctx, userID)
+	require.NoError(t, err)
+
+	require.NoError(t, postgres.NewTransactor(pool).RunInTx(ctx, func(locked context.Context) error {
+		_, err := subs.GetForUpdate(locked, stored.ID)
+		require.NoError(t, err)
+		_, err = service.Billing(ctx, userID)
+		require.NoError(t, err)
+		_, err = service.GetStatus(ctx, userID)
+		return err
+	}))
+}

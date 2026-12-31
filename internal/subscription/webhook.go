@@ -27,6 +27,19 @@ func (s *Service) HandleWebhook(ctx context.Context, input SubscriptionWebhookIn
 		return nil, domain.ErrInvalidInput
 	}
 
+	var paidBack *PaidInvoice
+	if input.PaidBackIntentID != "" {
+		invoice, err := s.gateway.InvoicePaidBy(ctx, input.PaidBackIntentID)
+		if errors.Is(err, domain.ErrNotFound) {
+			return &SubscriptionWebhookOutput{Processed: true}, s.recordEvent(ctx, input)
+		}
+		if err != nil {
+			return nil, err
+		}
+		paidBack = invoice
+		input.ExternalSubscriptionID = invoice.SubscriptionID
+	}
+
 	found, err := s.findSubscriptionForWebhook(ctx, input)
 	if errors.Is(err, domain.ErrNotFound) {
 		return &SubscriptionWebhookOutput{Processed: true}, s.recordEvent(ctx, input)
@@ -44,6 +57,16 @@ func (s *Service) HandleWebhook(ctx context.Context, input SubscriptionWebhookIn
 			return err
 		}
 		before = *sub
+		if paidBack != nil {
+			if err := s.endPaidBack(ctx, paidBack); err != nil {
+				return err
+			}
+		}
+		if input.CardChanged && sub.ExternalSubscriptionID != "" {
+			if err := s.gateway.UseCustomerCard(ctx, input.ExternalCustomerID, sub.ExternalSubscriptionID); err != nil {
+				return err
+			}
+		}
 		current, err := s.currentSubscription(ctx, sub, input.ExternalSubscriptionID)
 		if err != nil {
 			return err

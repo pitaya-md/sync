@@ -41,12 +41,12 @@ func NewHandler(uc *Service, webhook WebhookSecurity, invalidator SubscriptionIn
 	return &Handler{uc: uc, webhook: webhook, invalidator: invalidator, plans: plans, usage: usage}
 }
 
-type createCheckoutRequest struct {
+type CreateCheckoutRequest struct {
 	ReturnURL     string `json:"return_url"`
 	CompletionURL string `json:"completion_url"`
 }
 
-type createCheckoutResponse struct {
+type CreateCheckoutResponse struct {
 	CheckoutURL string `json:"checkout_url"`
 }
 
@@ -57,7 +57,7 @@ func (h *Handler) CreateCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req createCheckoutRequest
+	var req CreateCheckoutRequest
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
@@ -72,7 +72,7 @@ func (h *Handler) CreateCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusOK, createCheckoutResponse{CheckoutURL: output.CheckoutURL})
+	httpx.WriteJSON(w, http.StatusOK, CreateCheckoutResponse{CheckoutURL: output.CheckoutURL})
 }
 
 type StatusResponse struct {
@@ -205,6 +205,12 @@ func stripeEventToUsecaseInput(event stripe.Event) (SubscriptionWebhookInput, bo
 		return checkoutSessionEventToUsecaseInput(event)
 	case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted":
 		return subscriptionEventToUsecaseInput(event)
+	case "customer.updated":
+		return customerEventToUsecaseInput(event)
+	case "charge.refunded":
+		return refundEventToUsecaseInput(event)
+	case "charge.dispute.created":
+		return disputeEventToUsecaseInput(event)
 	default:
 		return SubscriptionWebhookInput{}, false, nil
 	}
@@ -245,6 +251,54 @@ func subscriptionEventToUsecaseInput(event stripe.Event) (SubscriptionWebhookInp
 		ExternalID:             subscription.Metadata["subscription_id"],
 		ExternalCustomerID:     stripeCustomerID(subscription.Customer),
 		OccurredAt:             stripeEventTime(event),
+	}, true, nil
+}
+
+func customerEventToUsecaseInput(event stripe.Event) (SubscriptionWebhookInput, bool, error) {
+	changed, _ := event.Data.PreviousAttributes["invoice_settings"].(map[string]any)
+	if _, cardChanged := changed["default_payment_method"]; !cardChanged {
+		return SubscriptionWebhookInput{}, false, nil
+	}
+	var customer stripe.Customer
+	if err := json.Unmarshal(event.Data.Raw, &customer); err != nil {
+		return SubscriptionWebhookInput{}, false, err
+	}
+	if customer.ID == "" {
+		return SubscriptionWebhookInput{}, false, domain.ErrInvalidInput
+	}
+	return SubscriptionWebhookInput{
+		EventID: event.ID, Event: string(event.Type), ExternalCustomerID: customer.ID, CardChanged: true, OccurredAt: stripeEventTime(event),
+	}, true, nil
+}
+
+func refundEventToUsecaseInput(event stripe.Event) (SubscriptionWebhookInput, bool, error) {
+	var charge stripe.Charge
+	if err := json.Unmarshal(event.Data.Raw, &charge); err != nil {
+		return SubscriptionWebhookInput{}, false, err
+	}
+	if !charge.Refunded {
+		return SubscriptionWebhookInput{}, false, nil
+	}
+	return paidBackInput(event, charge.PaymentIntent)
+}
+
+func disputeEventToUsecaseInput(event stripe.Event) (SubscriptionWebhookInput, bool, error) {
+	var dispute stripe.Dispute
+	if err := json.Unmarshal(event.Data.Raw, &dispute); err != nil {
+		return SubscriptionWebhookInput{}, false, err
+	}
+	if strings.HasPrefix(string(dispute.Status), "warning_") {
+		return SubscriptionWebhookInput{}, false, nil
+	}
+	return paidBackInput(event, dispute.PaymentIntent)
+}
+
+func paidBackInput(event stripe.Event, intent *stripe.PaymentIntent) (SubscriptionWebhookInput, bool, error) {
+	if intent == nil || intent.ID == "" {
+		return SubscriptionWebhookInput{}, false, nil
+	}
+	return SubscriptionWebhookInput{
+		EventID: event.ID, Event: string(event.Type), PaidBackIntentID: intent.ID, OccurredAt: stripeEventTime(event),
 	}, true, nil
 }
 
