@@ -49,9 +49,9 @@ services:
       - key: PITAYA_MAIL_RESEND_API_KEY
         sync: false
       - key: PITAYA_MAIL_FROM
-        value: Pitaya <no-reply@pitaya.local>
+        value: Pitaya <no-reply@pitaya.software>
       - key: PITAYA_CORS_ALLOWED_ORIGINS
-        value: https://pitaya.local
+        value: https://pitaya.software
       - key: PITAYA_SUBSCRIPTION_ENABLED
         value: "false"
       - key: PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY
