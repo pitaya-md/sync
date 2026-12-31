@@ -51,6 +51,11 @@ var domainErrors = []domainError{
 	{domain.ErrAlreadySubscribed, http.StatusConflict, "already_subscribed", "already subscribed"},
 	{domain.ErrRegistrationClosed, http.StatusForbidden, "registration_closed", "registration is closed"},
 	{domain.ErrGroupNameTaken, http.StatusConflict, "group_name_taken", "a group with this name already exists"},
+	{domain.ErrGitHubRefused, http.StatusBadRequest, "github_refused", "the GitHub sign-in is invalid or has expired"},
+	{domain.ErrGitHubUnavailable, http.StatusServiceUnavailable, "github_unavailable", "GitHub did not answer, retry shortly"},
+	{domain.ErrGitHubInUse, http.StatusConflict, "github_in_use", "this GitHub account is connected to another account"},
+	{domain.ErrGitHubConnected, http.StatusConflict, "github_connected", "disconnect the current GitHub account first"},
+	{domain.ErrGitHubRequired, http.StatusConflict, "github_required", "connect a GitHub account first"},
 	{domain.ErrAgentAccessInvalid, http.StatusUnauthorized, "agent_access_invalid", "agent access invalid"},
 	{domain.ErrAgentNotAllowed, http.StatusForbidden, "agent_not_allowed", "agent token is not allowed on this route"},
 }

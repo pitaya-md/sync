@@ -319,3 +319,19 @@ func TestSiteURLMustBeASecureOrigin(t *testing.T) {
 		assert.Equal(t, valid, err == nil, "%q: %v", address, err)
 	}
 }
+
+func TestGitHubNeedsTheSecretAndTheWebsite(t *testing.T) {
+	for _, tc := range []struct {
+		id, secret, site string
+		valid            bool
+	}{
+		{"", "", "", true}, {"id", "secret", "https://example.com", true},
+		{"id", "", "https://example.com", false}, {"", "secret", "https://example.com", false}, {"id", "secret", "", false},
+	} {
+		t.Setenv("PITAYA_GITHUB_CLIENT_ID", tc.id)
+		t.Setenv("PITAYA_GITHUB_CLIENT_SECRET", tc.secret)
+		t.Setenv("PITAYA_SERVER_SITE_URL", tc.site)
+		_, err := Load()
+		assert.Equal(t, tc.valid, err == nil, "%+v: %v", tc, err)
+	}
+}

@@ -33,6 +33,7 @@ Kubernetes secrets:
 - `PITAYA_STORAGE_SECRET_KEY`
 - `PITAYA_MAIL_PASSWORD`
 - `PITAYA_MAIL_RESEND_API_KEY`
+- `PITAYA_GITHUB_CLIENT_SECRET`
 - `PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY`
 - `PITAYA_SUBSCRIPTION_STRIPE_WEBHOOK_SECRET`
 
@@ -225,6 +226,10 @@ the default comes from `PITAYA_DEPLOYMENT` or `PITAYA_PROTECTION` as listed abov
 | `PITAYA_SERVER_PORT` | `8080` | Listen port; when unset, `PORT` is used if present |
 | `PITAYA_SERVER_PUBLIC_URL` | `http://localhost:<port>` | Public base URL for email and invite links (required in production) |
 | `PITAYA_SERVER_SITE_URL` | | Origin of a website, such as `https://example.com`, that shows the signed-in account and gets the person back after `/account?return_to=`. It must share the registrable domain of the server, or browsers do not send the cookie. Empty turns this off |
+| `PITAYA_GITHUB_CLIENT_ID` | | Client ID of a GitHub App. Turns on the GitHub connection and the public profiles. Needs `PITAYA_SERVER_SITE_URL`, and the App must have `<site>/account/github` as its callback URL. The App needs no permission |
+| `PITAYA_GITHUB_CLIENT_SECRET` | | Client secret of the GitHub App |
+| `PITAYA_GITHUB_URL` | `https://github.com` | Where people sign in to GitHub |
+| `PITAYA_GITHUB_API_URL` | `https://api.github.com` | Where the server reads the GitHub account |
 | `PITAYA_SERVER_SHUTDOWN_TIMEOUT` | `15s` | Graceful shutdown timeout |
 | `PITAYA_SERVER_READ_TIMEOUT` | `15s` | HTTP read timeout |
 | `PITAYA_SERVER_READ_HEADER_TIMEOUT` | `5s` | HTTP header read timeout |

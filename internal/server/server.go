@@ -36,6 +36,7 @@ import (
 	"github.com/pitaya-md/sync/internal/platform/postgres"
 	"github.com/pitaya-md/sync/internal/platform/s3"
 	"github.com/pitaya-md/sync/internal/platform/telemetry"
+	"github.com/pitaya-md/sync/internal/profile"
 	"github.com/pitaya-md/sync/internal/realtime"
 	"github.com/pitaya-md/sync/internal/share"
 	"github.com/pitaya-md/sync/internal/subscription"
@@ -359,6 +360,13 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 			},
 			Registration: registration,
 		}),
+		profile: profile.NewHandler(profile.NewService(profile.Deps{
+			Profiles: repos.Profiles, Blobs: repos.Blobs, StateKey: derivedKey(cfg.Auth.AccessTokenSecret, "pitaya-github-state"),
+			GitHub: profile.NewGitHubClient(profile.GitHubApp{
+				ClientID: cfg.GitHub.ClientID, ClientSecret: cfg.GitHub.ClientSecret, URL: cfg.GitHub.URL, APIURL: cfg.GitHub.APIURL,
+				ReturnURL: cfg.Server.SiteURL + "/account/github",
+			}),
+		}), features.Avatars),
 		device:       device.NewHandler(devices),
 		vault:        vault.NewHandler(vaults),
 		member:       vault.NewMemberHandler(members),
