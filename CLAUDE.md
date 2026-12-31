@@ -313,7 +313,8 @@ In `cluster` mode:
 - Account deletion (`deletion/`, `/account/web/me/deletion`) is one transaction. Stripe comes last in it, inside
   `subscription.Service.CloseAccount`, so an answer that does not come rolls everything back. Blobs go through
   `blob_deletions`. The `users` row stays blank, with `deleted_at`, because history points to it; queries that look
-  for an account skip it. Inside, never call a service that opens its own transaction. A new column that points to a
+  for an account skip it. The refresh tokens that were valid stay, revoked, until they expire, so that a device
+  learns `401 account_deleted`. Inside, never call a service that opens its own transaction. A new column that points to a
   person, or holds personal data, joins `queries/erasure.sql`: `TestDeletingAnAccount` looks at every table.
   Whatever gives a person a vault or a team skips deleted accounts and locks the row (`AddMember`, `AddTeamMember`).
   Only `SameOrigin` reaches these routes

@@ -160,17 +160,18 @@ func (h *Handler) GetHistory(w http.ResponseWriter, r *http.Request) {
 	resp := make([]historyEntryResponse, 0, len(entries))
 	for _, e := range entries {
 		resp = append(resp, historyEntryResponse{
-			SnapshotID: e.SnapshotID.String(),
-			Version:    e.Version,
-			SizeBytes:  e.SizeBytes,
-			Checksum:   e.Checksum,
-			AuthorID:   e.AuthorID.String(),
-			AuthorName: e.AuthorName,
-			AuthorURL:  e.AuthorAvatarURL,
-			DeviceID:   e.DeviceID.String(),
-			DeviceName: e.DeviceName,
-			CreatedAt:  e.CreatedAt.Format(time.RFC3339),
-			Purged:     e.Purged,
+			SnapshotID:    e.SnapshotID.String(),
+			Version:       e.Version,
+			SizeBytes:     e.SizeBytes,
+			Checksum:      e.Checksum,
+			AuthorID:      e.AuthorID.String(),
+			AuthorName:    e.AuthorName,
+			AuthorURL:     e.AuthorAvatarURL,
+			AuthorDeleted: e.AuthorDeleted,
+			DeviceID:      e.DeviceID.String(),
+			DeviceName:    e.DeviceName,
+			CreatedAt:     e.CreatedAt.Format(time.RFC3339),
+			Purged:        e.Purged,
 		})
 	}
 

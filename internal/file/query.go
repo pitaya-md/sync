@@ -16,6 +16,7 @@ type HistoryEntry struct {
 	AuthorID        uuid.UUID
 	AuthorName      string
 	AuthorAvatarURL string
+	AuthorDeleted   bool
 	DeviceID        uuid.UUID
 	DeviceName      string
 	CreatedAt       time.Time
@@ -43,6 +44,7 @@ func (s *Service) GetHistory(ctx context.Context, userID uuid.UUID, vaultID uuid
 			AuthorID:        h.CreatedBy,
 			AuthorName:      h.AuthorName,
 			AuthorAvatarURL: author.AvatarURL(),
+			AuthorDeleted:   h.AuthorDeleted,
 			DeviceID:        h.DeviceID,
 			DeviceName:      h.DeviceName,
 			CreatedAt:       h.CreatedAt,

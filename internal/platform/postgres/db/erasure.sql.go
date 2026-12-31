@@ -95,7 +95,8 @@ func (q *Queries) ErasePresenceOfUser(ctx context.Context, userID uuid.UUID) err
 }
 
 const eraseRefreshTokensOfUser = `-- name: EraseRefreshTokensOfUser :exec
-DELETE FROM refresh_tokens WHERE user_id = $1
+WITH used AS (DELETE FROM refresh_tokens u WHERE u.user_id = $1 AND u.revoked)
+UPDATE refresh_tokens t SET revoked = true WHERE t.user_id = $1 AND NOT t.revoked
 `
 
 func (q *Queries) EraseRefreshTokensOfUser(ctx context.Context, userID uuid.UUID) error {
