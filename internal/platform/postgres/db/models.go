@@ -434,6 +434,7 @@ type User struct {
 	KdfSalt                   []byte
 	EncryptedPrivateKey       []byte
 	RecoveryWrappedPrivateKey []byte
+	DeletedAt                 *time.Time
 }
 
 type UserToken struct {

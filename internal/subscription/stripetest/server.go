@@ -38,6 +38,7 @@ func NewServer(address, webhookSecret string, amount int64, currency string) *Se
 	s.mux.HandleFunc("GET /v1/customers/{id}", s.show)
 	s.mux.HandleFunc("POST /v1/checkout/sessions", s.createCheckout)
 	s.mux.HandleFunc("GET /v1/checkout/sessions/{id}", s.show)
+	s.mux.HandleFunc("POST /v1/checkout/sessions/{id}/expire", s.expireCheckout)
 	s.mux.HandleFunc("GET /v1/subscriptions/{id}", s.show)
 	s.mux.HandleFunc("POST /v1/subscriptions/{id}", s.updateSubscription)
 	s.mux.HandleFunc("DELETE /v1/subscriptions/{id}", s.cancelSubscription)
@@ -195,6 +196,16 @@ func (s *Server) updateSubscription(w http.ResponseWriter, r *http.Request) {
 	if card := r.Form.Get("default_payment_method"); card != "" {
 		found["default_payment_method"] = card
 	}
+	answer(w, http.StatusOK, found)
+}
+
+func (s *Server) expireCheckout(w http.ResponseWriter, r *http.Request) {
+	found := s.objects[r.PathValue("id")]
+	if found == nil {
+		missing(w)
+		return
+	}
+	found["status"], found["url"] = "expired", nil
 	answer(w, http.StatusOK, found)
 }
 

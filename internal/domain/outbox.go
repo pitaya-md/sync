@@ -14,6 +14,8 @@ const (
 	EmailTemplateTeamInviteDeclined = "team_invite_declined"
 	EmailTemplateRegistrationCode   = "registration_code"
 	EmailTemplateAccountExists      = "account_exists"
+	EmailTemplateAccountDeleted     = "account_deleted"
+	EmailTemplateOwnershipReceived  = "ownership_received"
 )
 
 type OutboxEmail struct {

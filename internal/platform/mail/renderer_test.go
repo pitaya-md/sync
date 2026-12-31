@@ -31,6 +31,7 @@ func TestRendererRendersEveryTemplateInEveryLocale(t *testing.T) {
 		domain.EmailTemplatePasswordReset, domain.EmailTemplatePasswordChanged, domain.EmailTemplateVaultInvite,
 		domain.EmailTemplateTeamInvite, domain.EmailTemplateInviteDeclined, domain.EmailTemplateTeamInviteDeclined,
 		domain.EmailTemplateRegistrationCode, domain.EmailTemplateAccountExists,
+		domain.EmailTemplateAccountDeleted, domain.EmailTemplateOwnershipReceived,
 	}
 	for _, locale := range []string{"en", "pt-BR"} {
 		for _, name := range templates {

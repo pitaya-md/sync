@@ -267,6 +267,8 @@ type VaultRepository interface {
 type TeamRepository interface {
 	Create(ctx context.Context, team *domain.Team) error
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Team, error)
+	GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Team, error)
+	TransferOwner(ctx context.Context, teamID, ownerID uuid.UUID) error
 	Update(ctx context.Context, team *domain.Team) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	ListForUser(ctx context.Context, userID uuid.UUID) ([]domain.Team, []domain.TeamRole, error)

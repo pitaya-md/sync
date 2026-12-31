@@ -23,6 +23,7 @@ type ShareRepository interface {
 	UpdateExpiry(ctx context.Context, id string, expiresAt *time.Time) error
 	Delete(ctx context.Context, id string) (*domain.RemovedShare, error)
 	DeleteByPath(ctx context.Context, vaultID uuid.UUID, filePath string) ([]domain.RemovedShare, error)
+	DeleteByCreator(ctx context.Context, userID uuid.UUID) ([]domain.RemovedShare, error)
 	Move(ctx context.Context, vaultID uuid.UUID, oldPath, newPath string) error
 	DeleteExpired(ctx context.Context, limit int) ([]domain.RemovedShare, error)
 }

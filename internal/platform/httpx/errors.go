@@ -56,6 +56,9 @@ var domainErrors = []domainError{
 	{domain.ErrGitHubInUse, http.StatusConflict, "github_in_use", "this GitHub account is connected to another account"},
 	{domain.ErrGitHubConnected, http.StatusConflict, "github_connected", "disconnect the current GitHub account first"},
 	{domain.ErrGitHubRequired, http.StatusConflict, "github_required", "connect a GitHub account first"},
+	{domain.ErrOwnershipPending, http.StatusConflict, "ownership_pending", "choose what happens to every vault and team that you share"},
+	{domain.ErrInstanceAdmin, http.StatusConflict, "instance_admin", "the account that manages this server cannot be deleted while others use it"},
+	{domain.ErrBillingUnavailable, http.StatusServiceUnavailable, "billing_unavailable", "the payment service did not answer, nothing was deleted"},
 	{domain.ErrAgentAccessInvalid, http.StatusUnauthorized, "agent_access_invalid", "agent access invalid"},
 	{domain.ErrAgentNotAllowed, http.StatusForbidden, "agent_not_allowed", "agent token is not allowed on this route"},
 }

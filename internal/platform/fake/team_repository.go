@@ -61,6 +61,21 @@ func (r *TeamRepository) GetByID(_ context.Context, id uuid.UUID) (*domain.Team,
 	return &result, nil
 }
 
+func (r *TeamRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Team, error) {
+	return r.GetByID(ctx, id)
+}
+
+func (r *TeamRepository) TransferOwner(_ context.Context, teamID, ownerID uuid.UUID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	team, ok := r.teams[teamID]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	team.OwnerID = ownerID
+	return nil
+}
+
 func (r *TeamRepository) Update(_ context.Context, team *domain.Team) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

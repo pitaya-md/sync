@@ -49,6 +49,19 @@ func (r *TeamRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Tea
 	return &team, nil
 }
 
+func (r *TeamRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Team, error) {
+	t, err := r.q(ctx).LockTeam(ctx, id)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	team := toTeam(t)
+	return &team, nil
+}
+
+func (r *TeamRepository) TransferOwner(ctx context.Context, teamID, ownerID uuid.UUID) error {
+	return expectRows(r.q(ctx).TransferTeamOwner(ctx, db.TransferTeamOwnerParams{ID: teamID, OwnerID: ownerID}))
+}
+
 func (r *TeamRepository) Update(ctx context.Context, team *domain.Team) error {
 	return expectRows(r.q(ctx).UpdateTeam(ctx, db.UpdateTeamParams{ID: team.ID, Name: team.Name}))
 }

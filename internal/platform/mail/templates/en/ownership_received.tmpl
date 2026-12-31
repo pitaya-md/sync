@@ -1,0 +1,10 @@
+{{define "subject"}}You now own the {{if eq .Kind "team"}}team{{else}}vault{{end}} "{{.Name}}"{{end}}
+{{define "text"}}Hi {{.DisplayName}},
+
+{{.PreviousOwner}} deleted their Pitaya account, and the {{if eq .Kind "team"}}team{{else}}vault{{end}} "{{.Name}}" is now yours.
+
+Its storage now counts toward your plan. You can manage its members or delete it in Pitaya.{{end}}
+{{define "preheader"}}{{.PreviousOwner}} deleted their account.{{end}}
+{{define "heading"}}You have a new {{if eq .Kind "team"}}team{{else}}vault{{end}}{{end}}
+{{define "body"}}<p style="margin:0">Hi {{.DisplayName}}, <strong>{{.PreviousOwner}}</strong> deleted their Pitaya account, and the {{if eq .Kind "team"}}team{{else}}vault{{end}} <strong>{{.Name}}</strong> is now yours.</p>{{end}}
+{{define "note"}}Its storage now counts toward your plan. You can manage its members or delete it in Pitaya.{{end}}

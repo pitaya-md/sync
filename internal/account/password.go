@@ -82,6 +82,14 @@ func (s *Service) ChangePassword(ctx context.Context, input ChangePasswordInput)
 	})
 }
 
+func (s *Service) VerifyPassword(ctx context.Context, userID uuid.UUID, password, clientIP string) (*domain.User, error) {
+	user, err := s.users.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return user, s.checkPassword(user, password, clientIP)
+}
+
 func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 	user, err := s.users.GetByEmail(ctx, domain.NormalizeEmail(email))
 	if err != nil {

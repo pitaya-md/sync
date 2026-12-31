@@ -95,3 +95,9 @@ JOIN team_invites i ON i.id = iv.invite_id
 JOIN vaults v ON v.id = iv.vault_id AND v.team_id = i.team_id
 WHERE iv.invite_id = ANY(@invite_ids::uuid[])
 ORDER BY v.name, v.id;
+
+-- name: LockTeam :one
+SELECT * FROM teams WHERE id = $1 FOR UPDATE;
+
+-- name: TransferTeamOwner :execrows
+UPDATE teams SET owner_id = @owner_id, updated_at = now() WHERE id = @id;

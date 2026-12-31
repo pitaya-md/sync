@@ -102,6 +102,7 @@ type Gateway interface {
 	CreateCustomer(ctx context.Context, input CustomerInput) (customerID string, err error)
 	CreateSubscriptionCheckout(ctx context.Context, input CheckoutInput) (*Checkout, error)
 	GetCheckout(ctx context.Context, id string) (*Checkout, error)
+	ExpireCheckout(ctx context.Context, id string) error
 	GetSubscription(ctx context.Context, id string) (*StripeSubscription, error)
 	CancelSubscription(ctx context.Context, id string) error
 	UseCustomerCard(ctx context.Context, customerID, subscriptionID string) error

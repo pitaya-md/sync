@@ -41,6 +41,7 @@ func TestWebsiteUsesTheSessionButNeverTheCredentials(t *testing.T) {
 	for _, route := range [][2]string{
 		{http.MethodPost, "/session"}, {http.MethodPost, "/session/link"}, {http.MethodPost, "/me/email"},
 		{http.MethodPut, "/me/password"}, {http.MethodGet, "/me/keys"}, {http.MethodPut, "/me/recovery"},
+		{http.MethodGet, "/me/deletion"}, {http.MethodPost, "/me/deletion"},
 	} {
 		rec := c.json(route[0], "/account/web"+route[1], map[string]string{}, from(siteOrigin, page))
 		assert.Equal(t, http.StatusForbidden, rec.Code, route)

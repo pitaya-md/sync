@@ -134,6 +134,18 @@ func (r *ShareRepository) DeleteByPath(ctx context.Context, vaultID uuid.UUID, f
 	return removed, nil
 }
 
+func (r *ShareRepository) DeleteByCreator(ctx context.Context, userID uuid.UUID) ([]domain.RemovedShare, error) {
+	rows, err := r.q(ctx).DeleteSharesByCreator(ctx, userID)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	removed := make([]domain.RemovedShare, len(rows))
+	for i, row := range rows {
+		removed[i] = removedShare(row.VaultID, row.BlobKey, row.SizeBytes)
+	}
+	return removed, nil
+}
+
 func (r *ShareRepository) Move(ctx context.Context, vaultID uuid.UUID, oldPath, newPath string) error {
 	return mapError(r.q(ctx).MoveShare(ctx, db.MoveShareParams{VaultID: vaultID, OldPath: oldPath, NewPath: newPath}))
 }
