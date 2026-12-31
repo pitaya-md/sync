@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/cors"
 	"github.com/pitaya-md/sync/internal/domain"
 	"github.com/pitaya-md/sync/internal/platform/httpx"
 	"github.com/pitaya-md/sync/internal/platform/middleware"
@@ -31,6 +32,7 @@ type RegistrationStatus func(ctx context.Context) (firstAccount, available bool,
 type HandlerDeps struct {
 	Service      *Service
 	PublicURL    string
+	SiteURL      domain.SiteURL
 	WriteError   func(w http.ResponseWriter, r *http.Request, operation string, err error)
 	Page         pages.Account
 	Registration RegistrationStatus
@@ -41,15 +43,22 @@ type Handler struct {
 	secure       bool
 	page         pages.Account
 	registration RegistrationStatus
-	origins      *http.CrossOriginProtection
+	siteURL      domain.SiteURL
+	ownPage      *http.CrossOriginProtection
+	withSite     *http.CrossOriginProtection
 	writeError   func(w http.ResponseWriter, r *http.Request, operation string, err error)
 }
 
 func NewHandler(d HandlerDeps) *Handler {
-	h := &Handler{service: d.Service, origins: http.NewCrossOriginProtection(), writeError: d.WriteError, page: d.Page, registration: d.Registration}
+	h := &Handler{service: d.Service, siteURL: d.SiteURL, ownPage: http.NewCrossOriginProtection(), withSite: http.NewCrossOriginProtection(), writeError: d.WriteError, page: d.Page, registration: d.Registration}
 	if public, err := url.Parse(d.PublicURL); err == nil && public.Host != "" {
 		h.secure = public.Scheme == "https"
-		_ = h.origins.AddTrustedOrigin(public.Scheme + "://" + public.Host)
+		for _, origins := range []*http.CrossOriginProtection{h.ownPage, h.withSite} {
+			_ = origins.AddTrustedOrigin(public.Scheme + "://" + public.Host)
+		}
+	}
+	if h.siteURL != "" {
+		_ = h.withSite.AddTrustedOrigin(string(h.siteURL))
 	}
 	return h
 }
@@ -86,6 +95,9 @@ func (h *Handler) Show(w http.ResponseWriter, r *http.Request) {
 	page.Lang = pages.Locale(r)
 	if requested := r.URL.Query().Get("lang"); pages.SupportedLocale(requested) {
 		page.Lang = requested
+	}
+	if address := r.URL.Query().Get("return_to"); h.siteURL.Owns(address) {
+		page.ReturnTo = address
 	}
 	var err error
 	if page.FirstAccount, page.Registration, err = h.registration(r.Context()); err != nil {
@@ -170,10 +182,31 @@ func (h *Handler) SignOut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SameOrigin(next http.Handler) http.Handler {
+	return only(h.ownPage, next)
+}
+
+func (h *Handler) SameOriginOrSite(next http.Handler) http.Handler {
+	return only(h.withSite, next)
+}
+
+func (h *Handler) SiteCORS() func(http.Handler) http.Handler {
+	if h.siteURL == "" {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return cors.Handler(cors.Options{
+		AllowedOrigins:   []string{string(h.siteURL)},
+		AllowedMethods:   []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
+		AllowedHeaders:   []string{"Content-Type", shownAccountHeader},
+		AllowCredentials: true,
+		MaxAge:           7200,
+	})
+}
+
+func only(origins *http.CrossOriginProtection, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asWrite := r.WithContext(r.Context())
 		asWrite.Method = http.MethodPost
-		if h.origins.Check(asWrite) != nil {
+		if origins.Check(asWrite) != nil {
 			httpx.WriteErrorWithCode(w, http.StatusForbidden, "only the account page may use this address", "cross_origin")
 			return
 		}

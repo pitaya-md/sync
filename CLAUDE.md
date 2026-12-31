@@ -160,6 +160,9 @@ struct (`NewService(Deps{...})`). Shared infrastructure lives under `platform/`.
   looking for the account. Rows hold only HMACs. The email skips the outbox, because the person must know when
   it did not leave; `Release` then gives the send back. The registrations limit per IP sits on the code route
 - Account page sessions (`accountpage/`, `account_sessions`) are a cookie that only `/account/web/*` reads.
+  The website of `PITAYA_SERVER_SITE_URL` may use the routes behind `SameOriginOrSite`; whatever opens a session or
+  touches the password, the email or the keys stays behind `SameOrigin`, because the website runs scripts of others.
+  An address of the website that a request names goes through `domain.SiteURL.Owns`.
   `POST /account/v1/page-link` gives an app a 60 second code (`account_page_links`, only the hash is stored)
   for `{server}/account#code=`. The rows are read on every request. A password change or reset and a sign-out
   of every device delete all of them, a device sign-out or removal those of that device: delete them after
@@ -519,6 +522,7 @@ numbers live in `docs/configuration.md`; keep it in sync when adding config.
 | PITAYA_SERVER_ENV | development | `development` or `production` |
 | PITAYA_SERVER_PORT | 8080 | Listen port (`PORT` fallback) |
 | PITAYA_SERVER_PUBLIC_URL | http://localhost:PORT | Public base URL used in email links (required in production) |
+| PITAYA_SERVER_SITE_URL | | Origin of the website that may use the account session (`/account?return_to=`) |
 | PITAYA_SERVER_DRAIN_DELAY | 0s | Time `/ready` reports 503 before streams are closed on shutdown |
 | PITAYA_DATABASE_URL | postgres://pitaya:pitaya@localhost:5432/pitaya_sync?sslmode=disable | PostgreSQL connection (Neon: direct, not `-pooler`) |
 | PITAYA_STORAGE_BACKEND | local | `local`, `r2` or `s3` (plus `_ENDPOINT`, `_ACCESS_KEY`, `_SECRET_KEY`, `_BUCKET`, `_REGION`) |

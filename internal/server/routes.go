@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -54,20 +55,22 @@ type routes struct {
 	signIn        *auth.SignInPage
 }
 
+const accountPagePath = "/account/web"
+
 func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler {
 	r := chi.NewRouter()
 	guard := h.protection
 
 	r.Use(guard.clientIP)
 
-	r.Use(cors.Handler(cors.Options{
+	r.Use(forAccountPage(h.accountPage.SiteCORS(), cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORS.AllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Device-ID", "X-Device-Token", "X-Request-ID", "X-File-Path", "X-File-Path-Encoding", "X-Base-Version", "X-Local-Hash", "X-Checksum", "X-Content-Type", "Last-Event-ID", "If-None-Match"},
 		ExposedHeaders:   []string{"X-Request-ID", "X-File-Path", "X-File-Path-Encoded", "X-File-Version", "X-Checksum", "X-Snapshot-ID", "X-Latest-Event-ID", "X-Next-Cursor", "ETag", "X-Batch-Count", "X-Size-Bytes", "X-Created-By", "X-Device-ID", "X-Author-Device-ID", "X-Snapshot-Version", "X-Has-More"},
 		AllowCredentials: cfg.CORS.AllowCredentials,
 		MaxAge:           300,
-	}))
+	})))
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Telemetry)
 	r.Use(middleware.SecurityHeaders)
@@ -137,22 +140,29 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 		r.With(sensitive).Post("/password/reset", h.account.ResetPassword)
 	})
 
-	r.Route("/account/web", func(r chi.Router) {
-		r.Use(h.accountPage.SameOrigin)
-		r.With(public).Get("/session", h.accountPage.Session)
-		r.With(sensitive, accountpage.JSONOnly).Post("/session", h.accountPage.SignIn)
-		r.With(sensitive, accountpage.JSONOnly).Post("/session/link", h.accountPage.OpenLink)
-		r.With(public).Delete("/session", h.accountPage.SignOut)
+	r.Route(accountPagePath, func(r chi.Router) {
+		ownPage := h.accountPage.SameOrigin
+		withSite := h.accountPage.SameOriginOrSite
+		r.With(withSite, public).Get("/session", h.accountPage.Session)
+		r.With(ownPage, sensitive, accountpage.JSONOnly).Post("/session", h.accountPage.SignIn)
+		r.With(ownPage, sensitive, accountpage.JSONOnly).Post("/session/link", h.accountPage.OpenLink)
+		r.With(withSite, public).Delete("/session", h.accountPage.SignOut)
 		r.Group(func(r chi.Router) {
+			r.Use(ownPage)
+			r.Use(h.accountPage.RequireSession)
+			r.Use(guard.user)
+			r.With(sensitive, accountpage.JSONOnly).Post("/me/email", h.account.RequestEmailChange)
+			r.With(sensitive, accountpage.JSONOnly).Put("/me/password", h.account.ChangePassword)
+			r.Get("/me/keys", h.account.GetKeys)
+			r.With(sensitive, accountpage.JSONOnly).Put("/me/recovery", h.account.ReplaceRecoveryKey)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(withSite)
 			r.Use(h.accountPage.RequireSession)
 			r.Use(guard.user)
 			r.Get("/me", h.account.Me)
 			r.With(accountpage.JSONOnly).Patch("/me", h.account.UpdateProfile)
-			r.With(sensitive, accountpage.JSONOnly).Post("/me/email", h.account.RequestEmailChange)
 			r.With(verification, sensitive).Post("/me/email/verification", h.account.SendEmailVerification)
-			r.With(sensitive, accountpage.JSONOnly).Put("/me/password", h.account.ChangePassword)
-			r.Get("/me/keys", h.account.GetKeys)
-			r.With(sensitive, accountpage.JSONOnly).Put("/me/recovery", h.account.ReplaceRecoveryKey)
 			r.With(avatars, guard.avatarBody, accountpage.ImageOnly).Put("/me/avatar", h.account.SetAvatar)
 			r.With(avatars).Delete("/me/avatar", h.account.DeleteAvatar)
 			r.Get("/devices", h.device.List)
@@ -355,6 +365,19 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 	}
 
 	return r
+}
+
+func forAccountPage(accountPage, others func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		onAccountPage, elsewhere := accountPage(next), others(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, accountPagePath+"/") {
+				onAccountPage.ServeHTTP(w, r)
+				return
+			}
+			elsewhere.ServeHTTP(w, r)
+		})
+	}
 }
 
 func collabHandlerFunc(h *realtime.CollabHandler, method func(*realtime.CollabHandler, http.ResponseWriter, *http.Request)) http.HandlerFunc {

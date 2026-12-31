@@ -23,6 +23,7 @@ import (
 	"github.com/pitaya-md/sync/internal/auth"
 	"github.com/pitaya-md/sync/internal/device"
 	"github.com/pitaya-md/sync/internal/devops"
+	"github.com/pitaya-md/sync/internal/domain"
 	"github.com/pitaya-md/sync/internal/file"
 	"github.com/pitaya-md/sync/internal/platform/authz"
 	"github.com/pitaya-md/sync/internal/platform/avatar"
@@ -344,6 +345,7 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 				Credentials: authService, Sessions: repos.AccountPages, Users: repos.Users, Tx: repos.Tx,
 			}),
 			PublicURL:  cfg.Server.PublicURL,
+			SiteURL:    domain.SiteURL(cfg.Server.SiteURL),
 			WriteError: auth.WriteError,
 			Page: pages.Account{
 				Host: hostOf(cfg.Server.PublicURL), Avatars: features.Avatars, Verification: features.EmailVerification, PasswordReset: features.PasswordReset,

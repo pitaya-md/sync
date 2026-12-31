@@ -53,6 +53,7 @@ type ServerConfig struct {
 	MaxJSONBodyBytes  int64         `env:"MAX_JSON_BODY"`
 	MaxUploadBytes    int64         `env:"MAX_UPLOAD_BODY"`
 	PublicURL         string        `env:"PUBLIC_URL"`
+	SiteURL           string        `env:"SITE_URL"`
 	DrainDelay        time.Duration `env:"DRAIN_DELAY" envDefault:"0s"`
 }
 
@@ -215,6 +216,7 @@ func normalize(cfg *Config) {
 	cfg.Server.Environment = strings.ToLower(strings.TrimSpace(cfg.Server.Environment))
 	cfg.LogLevel = strings.ToLower(strings.TrimSpace(cfg.LogLevel))
 	cfg.Server.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.Server.PublicURL), "/")
+	cfg.Server.SiteURL = strings.TrimRight(strings.TrimSpace(cfg.Server.SiteURL), "/")
 	cfg.Auth.RegistrationMode = strings.ToLower(strings.TrimSpace(cfg.Auth.RegistrationMode))
 	cfg.DevOps.DiscordWebhookURL = strings.TrimSpace(cfg.DevOps.DiscordWebhookURL)
 	cfg.DevOps.DiscordUsername = strings.TrimSpace(cfg.DevOps.DiscordUsername)
@@ -322,6 +324,9 @@ func (cfg *Config) Validate() error {
 		}
 	default:
 		return fmt.Errorf("mail driver must be none, log, smtp, or resend")
+	}
+	if err := cfg.validateSiteURL(); err != nil {
+		return err
 	}
 	if err := cfg.resolveFeatures(); err != nil {
 		return err
@@ -437,6 +442,20 @@ func (cfg *Config) validateSecret() error {
 		return nil
 	}
 	return fmt.Errorf("PITAYA_AUTH_ACCESS_TOKEN_SECRET must be at least 32 random characters and not a published default (generate one with `openssl rand -hex 32`)")
+}
+
+func (cfg *Config) validateSiteURL() error {
+	if cfg.Server.SiteURL == "" {
+		return nil
+	}
+	site, err := url.Parse(cfg.Server.SiteURL)
+	if err != nil || site.Host == "" || cfg.Server.SiteURL != site.Scheme+"://"+strings.ToLower(site.Host) {
+		return fmt.Errorf("PITAYA_SERVER_SITE_URL must be an origin such as https://example.com")
+	}
+	if site.Scheme != "https" && (site.Scheme != "http" || !isLocalURL(cfg.Server.SiteURL) || cfg.Server.Environment == "production") {
+		return fmt.Errorf("PITAYA_SERVER_SITE_URL must use https")
+	}
+	return nil
 }
 
 func isLocalURL(raw string) bool {
