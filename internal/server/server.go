@@ -306,6 +306,7 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 			Gateway:       subscription.NewClient(cfg.Subscription.StripeSecretKey, cfg.Subscription.StripePriceID),
 			Users:         repos.Users,
 			PlanProduct:   cfg.Subscription.StripePriceID,
+			SiteURL:       domain.SiteURL(cfg.Server.SiteURL),
 			RenewalGrace:  cfg.Subscription.RenewalGrace,
 			DevOps:        devOps,
 			Tx:            repos.Tx,

@@ -585,8 +585,12 @@ caches only positive Dragon decisions and invalidates local cache entries from w
 notifications, so failed notifications fall back to the short TTL. A missing or expired subscription
 resolves to Free. `GET /subscription/v1/usage` reports the plan, owned storage, vaults and devices.
 
-Stripe webhooks apply in one transaction and ignore events older than the last applied one
-(`subscriptions.last_event_at`).
+A Stripe webhook is only a signal: with the subscription row locked, the server reads the current
+subscription from Stripe and stores that state, so order and repetition do not matter. Never decide
+from the event body or its date. When Stripe does not answer, the stored state stays and the webhook
+returns `500`, so Stripe sends it again. The end of another subscription never changes the current one.
+Checkout returns the page that is still open instead of a second one, and `409 already_subscribed`
+while a subscription lives. Its return addresses must be on `PITAYA_SERVER_SITE_URL`.
 
 ## Current State
 

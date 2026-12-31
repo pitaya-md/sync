@@ -7,6 +7,9 @@ VALUES (@id, @user_id, @external_customer_id, @external_subscription_id, @extern
 -- name: GetSubscription :one
 SELECT * FROM subscriptions WHERE id = $1;
 
+-- name: GetSubscriptionForUpdate :one
+SELECT * FROM subscriptions WHERE id = $1 FOR UPDATE;
+
 -- name: GetSubscriptionByUser :one
 SELECT * FROM subscriptions WHERE user_id = $1;
 
@@ -27,11 +30,7 @@ UPDATE subscriptions SET external_customer_id = @external_customer_id, external_
     last_event_at = @last_event_at
 WHERE id = @id;
 
--- name: CreateWebhookEvent :exec
-INSERT INTO subscription_webhook_events (id, event_type, processed_at, created_at) VALUES (@id, @event_type, @processed_at, @created_at);
-
--- name: MarkWebhookEventProcessed :execrows
-UPDATE subscription_webhook_events SET processed_at = @processed_at WHERE id = @id;
-
--- name: DeleteWebhookEvent :exec
-DELETE FROM subscription_webhook_events WHERE id = $1;
+-- name: CreateWebhookEvent :execrows
+INSERT INTO subscription_webhook_events (id, event_type, processed_at, created_at)
+VALUES (@id, @event_type, @processed_at, @created_at)
+ON CONFLICT (id) DO NOTHING;

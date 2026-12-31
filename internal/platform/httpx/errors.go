@@ -48,6 +48,7 @@ var domainErrors = []domainError{
 	{domain.ErrPublicLinksDisabled, http.StatusForbidden, "public_links_disabled", "public links are disabled for this vault"},
 	{domain.ErrSubscriptionRequired, http.StatusPaymentRequired, "subscription_required", "subscription required"},
 	{domain.ErrSubscriptionExpired, http.StatusPaymentRequired, "subscription_expired", "subscription expired"},
+	{domain.ErrAlreadySubscribed, http.StatusConflict, "already_subscribed", "already subscribed"},
 	{domain.ErrRegistrationClosed, http.StatusForbidden, "registration_closed", "registration is closed"},
 	{domain.ErrGroupNameTaken, http.StatusConflict, "group_name_taken", "a group with this name already exists"},
 	{domain.ErrAgentAccessInvalid, http.StatusUnauthorized, "agent_access_invalid", "agent access invalid"},

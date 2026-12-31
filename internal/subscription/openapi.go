@@ -9,7 +9,7 @@ import (
 )
 
 func RegisterOpenAPI(api huma.API) {
-	apidocs.Document[apidocs.Body[createCheckoutRequest], apidocs.Body[createCheckoutResponse]](api, apidocs.Op(http.MethodPost, "/subscription/v1/checkout", "createCheckout", "Subscription", "Create a Stripe Checkout session", true, http.StatusOK, 400, 401, 404, 413, 429, 500))
+	apidocs.Document[apidocs.Body[createCheckoutRequest], apidocs.Body[createCheckoutResponse]](api, apidocs.Op(http.MethodPost, "/subscription/v1/checkout", "createCheckout", "Subscription", "Create a Stripe Checkout session", true, http.StatusOK, 400, 401, 404, 409, 413, 429, 500))
 	apidocs.Document[struct{}, apidocs.Body[StatusResponse]](api, apidocs.Op(http.MethodGet, "/subscription/v1/status", "getSubscriptionStatus", "Subscription", "Get the subscription status", true, http.StatusOK, 400, 401, 429, 500))
 	apidocs.Document[struct{}, apidocs.Body[UsageResponse]](api, apidocs.Op(http.MethodGet, "/subscription/v1/usage", "getSubscriptionUsage", "Subscription", "Get plan usage and limits", true, http.StatusOK, 400, 401, 429, 500))
 

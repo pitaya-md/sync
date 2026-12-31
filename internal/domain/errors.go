@@ -24,6 +24,7 @@ var (
 	ErrCollabBufferFull     = errors.New("collab buffer full")
 	ErrSubscriptionRequired = errors.New("subscription required")
 	ErrSubscriptionExpired  = errors.New("subscription expired")
+	ErrAlreadySubscribed    = errors.New("already subscribed")
 	ErrQuotaExceeded        = errors.New("storage quota exceeded")
 	ErrFeatureDisabled      = errors.New("feature disabled")
 	ErrDomainNotAllowed     = errors.New("email domain not allowed")

@@ -166,7 +166,8 @@ func (h *Handler) HandleWebhook(w http.ResponseWriter, r *http.Request) {
 
 	output, err := h.uc.HandleWebhook(r.Context(), input)
 	if err != nil {
-		handleSubscriptionError(r.Context(), w, err)
+		zerolog.Ctx(r.Context()).Error().Err(err).Str("event_id", input.EventID).Msg("stripe webhook failed")
+		httpx.WriteInternalError(w)
 		return
 	}
 	if output.UserID != uuid.Nil && h.invalidator != nil {
@@ -216,7 +217,7 @@ func checkoutSessionEventToUsecaseInput(event stripe.Event) (SubscriptionWebhook
 	}
 	input := SubscriptionWebhookInput{
 		EventID:                event.ID,
-		Event:                  "subscription.checkout_completed",
+		Event:                  string(event.Type),
 		ExternalCheckoutID:     session.ID,
 		ExternalID:             firstNonEmpty(session.ClientReferenceID, session.Metadata["subscription_id"]),
 		ExternalCustomerID:     stripeCustomerID(session.Customer),
@@ -234,90 +235,17 @@ func subscriptionEventToUsecaseInput(event stripe.Event) (SubscriptionWebhookInp
 	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
 		return SubscriptionWebhookInput{}, false, err
 	}
-	periodStart, periodEnd, frequency, priceID := stripeSubscriptionPeriod(&subscription)
-	input := SubscriptionWebhookInput{
+	if subscription.ID == "" {
+		return SubscriptionWebhookInput{}, false, domain.ErrInvalidInput
+	}
+	return SubscriptionWebhookInput{
 		EventID:                event.ID,
-		Event:                  normalizedStripeSubscriptionEvent(string(event.Type), subscription.Status),
+		Event:                  string(event.Type),
 		ExternalSubscriptionID: subscription.ID,
 		ExternalID:             subscription.Metadata["subscription_id"],
 		ExternalCustomerID:     stripeCustomerID(subscription.Customer),
-		Status:                 string(subscription.Status),
-		Frequency:              frequency,
-		TrialEndsAt:            stripeUnixTime(subscription.TrialEnd),
-		CurrentPeriodStart:     periodStart,
-		CurrentPeriodEnd:       periodEnd,
-		PlanPriceID:            priceID,
 		OccurredAt:             stripeEventTime(event),
-	}
-	if input.ExternalSubscriptionID == "" && input.ExternalID == "" && input.ExternalCustomerID == "" {
-		return SubscriptionWebhookInput{}, false, domain.ErrInvalidInput
-	}
-	return input, true, nil
-}
-
-func normalizedStripeSubscriptionEvent(eventType string, status stripe.SubscriptionStatus) string {
-	if eventType == "customer.subscription.deleted" {
-		return "subscription.cancelled"
-	}
-	switch status {
-	case stripe.SubscriptionStatusActive, stripe.SubscriptionStatusPastDue:
-		if eventType == "customer.subscription.created" {
-			return "subscription.completed"
-		}
-		return "subscription.renewed"
-	case stripe.SubscriptionStatusTrialing:
-		return "subscription.trial_started"
-	case stripe.SubscriptionStatusCanceled, stripe.SubscriptionStatusIncompleteExpired, stripe.SubscriptionStatusUnpaid:
-		return "subscription.cancelled"
-	case stripe.SubscriptionStatusIncomplete, stripe.SubscriptionStatusPaused:
-		return "subscription.pending"
-	default:
-		return "subscription.pending"
-	}
-}
-
-func stripeSubscriptionPeriod(subscription *stripe.Subscription) (time.Time, time.Time, string, string) {
-	if subscription.Items == nil {
-		return time.Time{}, time.Time{}, "", ""
-	}
-	for _, item := range subscription.Items.Data {
-		if item == nil {
-			continue
-		}
-		frequency := ""
-		priceID := ""
-		if item.Price != nil {
-			priceID = item.Price.ID
-			if item.Price.Recurring != nil {
-				frequency = stripeRecurringFrequency(item.Price.Recurring.Interval, item.Price.Recurring.IntervalCount)
-			}
-		}
-		return stripeUnixTime(item.CurrentPeriodStart), stripeUnixTime(item.CurrentPeriodEnd), frequency, priceID
-	}
-	return time.Time{}, time.Time{}, "", ""
-}
-
-func stripeRecurringFrequency(interval stripe.PriceRecurringInterval, count int64) string {
-	switch interval {
-	case stripe.PriceRecurringIntervalWeek:
-		if count == 1 {
-			return "WEEKLY"
-		}
-	case stripe.PriceRecurringIntervalMonth:
-		switch count {
-		case 1:
-			return "MONTHLY"
-		case 3:
-			return "QUARTERLY"
-		case 6:
-			return "SEMIANNUALLY"
-		}
-	case stripe.PriceRecurringIntervalYear:
-		if count == 1 {
-			return "ANNUALLY"
-		}
-	}
-	return ""
+	}, true, nil
 }
 
 func stripeEventTime(event stripe.Event) time.Time {
@@ -360,6 +288,8 @@ func handleSubscriptionError(ctx context.Context, w http.ResponseWriter, err err
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, domain.ErrNotFound):
 		httpx.WriteError(w, http.StatusNotFound, "user not found")
+	case errors.Is(err, domain.ErrAlreadySubscribed):
+		httpx.WriteErrorWithCode(w, http.StatusConflict, "already subscribed", "already_subscribed")
 	case errors.Is(err, domain.ErrSubscriptionRequired):
 		httpx.WriteErrorWithCode(w, http.StatusPaymentRequired, "subscription required", "subscription_required")
 	case errors.Is(err, domain.ErrSubscriptionExpired):

@@ -16,6 +16,7 @@ type fakeStripeAPI struct {
 	checkoutParams *stripe.CheckoutSessionCreateParams
 	customer       *stripe.Customer
 	session        *stripe.CheckoutSession
+	subscription   *stripe.Subscription
 	err            error
 }
 
@@ -33,6 +34,26 @@ func (api *fakeStripeAPI) CreateCheckoutSession(_ context.Context, params *strip
 		return nil, api.err
 	}
 	return api.session, nil
+}
+
+func (api *fakeStripeAPI) GetCheckoutSession(context.Context, string) (*stripe.CheckoutSession, error) {
+	return api.session, api.err
+}
+
+func (api *fakeStripeAPI) GetSubscription(context.Context, string) (*stripe.Subscription, error) {
+	return api.subscription, api.err
+}
+
+func TestReadsMissingAndUnusableObjects(t *testing.T) {
+	missing := newClientWithAPI("price_123", &fakeStripeAPI{err: &stripe.Error{Code: stripe.ErrorCodeResourceMissing}})
+	_, err := missing.GetSubscription(context.Background(), "sub_1")
+	assert.ErrorIs(t, err, domain.ErrNotFound)
+	_, err = missing.GetCheckout(context.Background(), "cs_1")
+	assert.ErrorIs(t, err, domain.ErrNotFound)
+
+	withoutPeriod := newClientWithAPI("price_123", &fakeStripeAPI{subscription: &stripe.Subscription{ID: "sub_1", Status: stripe.SubscriptionStatusActive}})
+	_, err = withoutPeriod.GetSubscription(context.Background(), "sub_1")
+	assert.Error(t, err)
 }
 
 func TestCreateCustomer(t *testing.T) {

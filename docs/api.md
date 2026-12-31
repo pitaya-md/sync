@@ -695,14 +695,16 @@ quotas still apply on top of the plan ceiling.
 
 Requires authentication.
 
-Creates a Stripe Checkout subscription session for the authenticated user.
+Returns a Stripe Checkout page for the authenticated user. A page that is still open is returned again,
+so two tabs cannot pay twice. Both addresses must be on `PITAYA_SERVER_SITE_URL`; `completion_url` is
+optional and defaults to `return_url`.
 
 **Request**
 
 ```json
 {
-  "return_url": "https://app.example.com/settings/sync",
-  "completion_url": "https://app.example.com/settings/sync/complete"
+  "return_url": "https://pitaya.example.com/pricing",
+  "completion_url": "https://pitaya.example.com/account"
 }
 ```
 
@@ -718,8 +720,9 @@ Creates a Stripe Checkout subscription session for the authenticated user.
 
 | Status | Condition |
 |--------|-----------|
-| 400 | Missing or invalid return URL |
+| 400 | A return address is missing or not on `PITAYA_SERVER_SITE_URL` |
 | 401 | Unauthorized |
+| 409 | `already_subscribed`: the account already has a subscription |
 
 ### GET /subscription/v1/status
 
@@ -787,7 +790,9 @@ Handled events:
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
 
-Duplicate webhook event IDs return `200` without reprocessing.
+The body only says which subscription changed. The server reads its current state from Stripe, so events
+may arrive in any order. Duplicate webhook event IDs return `200` without a second effect. When Stripe
+does not answer, the stored plan stays and the response is `500`, so Stripe sends the event again.
 
 ### Subscription Errors
 

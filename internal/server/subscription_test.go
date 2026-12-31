@@ -18,41 +18,17 @@ import (
 	"github.com/pitaya-md/sync/internal/platform/httpx"
 	"github.com/pitaya-md/sync/internal/server"
 	"github.com/pitaya-md/sync/internal/subscription"
+	"github.com/pitaya-md/sync/internal/subscription/stripetest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	stripe "github.com/stripe/stripe-go/v86"
 )
 
-type fakeGateway struct {
-	customerID    string
-	checkoutURL   string
-	checkoutID    string
-	err           error
-	customerInput subscription.CustomerInput
-	input         subscription.CheckoutInput
-}
-
-func (g *fakeGateway) CreateCustomer(_ context.Context, input subscription.CustomerInput) (string, error) {
-	if g.err != nil {
-		return "", g.err
-	}
-	g.customerInput = input
-	return g.customerID, nil
-}
-
-func (g *fakeGateway) CreateSubscriptionCheckout(_ context.Context, input subscription.CheckoutInput) (*subscription.Checkout, error) {
-	if g.err != nil {
-		return nil, g.err
-	}
-	g.input = input
-	return &subscription.Checkout{ID: g.checkoutID, URL: g.checkoutURL}, nil
-}
-
 type subscriptionTestHarness struct {
 	router   *chi.Mux
 	tokenGen server.TokenGenerator
 	subRepo  *fake.SubscriptionRepository
-	gateway  *fakeGateway
+	gateway  *stripetest.Gateway
 }
 
 func newSubscriptionTestHarness() *subscriptionTestHarness {
@@ -63,15 +39,11 @@ func newSubscriptionTestHarness() *subscriptionTestHarness {
 	hasher := auth.NewBcryptHasherWithCost(4)
 	tokenGen := auth.NewJWTGenerator("test-secret", 15*time.Minute, "test")
 
-	gateway := &fakeGateway{
-		customerID:  "cust_test",
-		checkoutURL: "https://pay.test.com/checkout/123",
-		checkoutID:  "bill_test",
-	}
+	gateway := stripetest.NewGateway()
 
 	authUC := auth.NewService(auth.Deps{Users: userRepo, Devices: deviceRepo, RefreshTokens: refreshTokenRepo, Hasher: hasher, Tokens: tokenGen, RefreshExpiry: 90 * 24 * time.Hour})
 	entitlementChecker := subscription.NewEntitlementChecker(subRepo, time.Second)
-	subscriptionUC := subscription.NewService(subscription.Deps{Subscriptions: subRepo, Gateway: gateway, Users: userRepo, PlanProduct: "price_test", RenewalGrace: 48 * time.Hour})
+	subscriptionUC := subscription.NewService(subscription.Deps{Subscriptions: subRepo, Gateway: gateway, Users: userRepo, PlanProduct: "price_test", SiteURL: "https://site.pitaya.local", RenewalGrace: 48 * time.Hour})
 
 	authHandler := auth.NewHandler(authUC)
 	subscriptionHandler := subscription.NewHandler(
@@ -268,12 +240,17 @@ func TestCreateCheckout_Handler(t *testing.T) {
 	h := newSubscriptionTestHarness()
 	token, _, deviceID := subRegisterAndLogin(t, h)
 
-	rec := subDoRequest(h, "POST", "/subscription/v1/checkout", token, deviceID, `{"return_url":"https://app.pitaya.local"}`)
+	rec := subDoRequest(h, "POST", "/subscription/v1/checkout", token, deviceID, `{"return_url":"https://site.pitaya.local/pricing"}`)
 	assert.Equal(t, http.StatusOK, rec.Code)
 
 	var resp stringFields
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	assert.Equal(t, "https://pay.test.com/checkout/123", resp["checkout_url"])
+	assert.Equal(t, "https://checkout.stripe.test/cs_1", resp["checkout_url"])
+
+	h.gateway.Pay("cs_1", subscription.StripeSubscription{ID: "sub_paid", Status: "active", PeriodEnd: time.Now().AddDate(0, 1, 0)})
+	rec = subDoRequest(h, "POST", "/subscription/v1/checkout", token, deviceID, `{"return_url":"https://site.pitaya.local/pricing"}`)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "already_subscribed")
 }
 
 func TestGetStatus_Handler_NoSubscription(t *testing.T) {
@@ -334,6 +311,7 @@ func TestWebhook_Handler(t *testing.T) {
 	}
 	require.NoError(t, h.subRepo.Create(context.Background(), sub))
 
+	h.gateway.Put(subscription.StripeSubscription{ID: externalSubID, Status: "active", PriceID: "price_test", PeriodStart: periodStart, PeriodEnd: periodEnd})
 	webhookBody := stripeEventBody(
 		"evt_webhook",
 		"customer.subscription.updated",
@@ -350,7 +328,7 @@ func TestWebhook_Handler(t *testing.T) {
 	assert.Equal(t, "price_test", updated.PlanProductID)
 }
 
-func TestWebhook_Handler_CheckoutSessionCompletedLinksStripeIDs(t *testing.T) {
+func TestWebhook_Handler_CheckoutSessionCompletedActivatesThePlan(t *testing.T) {
 	h := newSubscriptionTestHarness()
 	_, userID, _ := subRegisterAndLogin(t, h)
 
@@ -365,6 +343,7 @@ func TestWebhook_Handler_CheckoutSessionCompletedLinksStripeIDs(t *testing.T) {
 	}
 	require.NoError(t, h.subRepo.Create(context.Background(), sub))
 
+	h.gateway.Put(subscription.StripeSubscription{ID: "sub_test", Status: "active", PeriodEnd: now.AddDate(0, 1, 0)})
 	webhookBody := stripeEventBody(
 		"evt_checkout_completed",
 		"checkout.session.completed",
@@ -375,7 +354,7 @@ func TestWebhook_Handler_CheckoutSessionCompletedLinksStripeIDs(t *testing.T) {
 
 	updated, err := h.subRepo.GetByUserID(context.Background(), userID)
 	require.NoError(t, err)
-	assert.Equal(t, domain.SubscriptionStatusPending, updated.Status)
+	assert.True(t, updated.IsActive())
 	assert.Equal(t, "cs_test", updated.ExternalCheckoutID)
 	assert.Equal(t, "sub_test", updated.ExternalSubscriptionID)
 }
@@ -402,6 +381,7 @@ func TestWebhook_Handler_CancelledSubscriptionRemovesEntitlement(t *testing.T) {
 	}
 	require.NoError(t, h.subRepo.Create(context.Background(), sub))
 
+	h.gateway.Put(subscription.StripeSubscription{ID: externalSubID, Status: "canceled", EndedAt: periodEnd})
 	webhookBody := stripeEventBody(
 		"evt_cancelled",
 		"customer.subscription.deleted",
@@ -461,7 +441,7 @@ func TestWebhook_Handler_InvalidSignature(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
-func TestWebhook_Handler_DuplicateEvent(t *testing.T) {
+func TestWebhook_Handler_FailedAndDuplicateEvent(t *testing.T) {
 	h := newSubscriptionTestHarness()
 	_, userID, _ := subRegisterAndLogin(t, h)
 
@@ -483,6 +463,10 @@ func TestWebhook_Handler_DuplicateEvent(t *testing.T) {
 		"customer.subscription.updated",
 		stripeSubscriptionObject(externalSubID, "cust_test", sub.ID.String(), "active", "price_test", 1767225600, 1769904000),
 	)
+	unreachable := subDoWebhookRequest(h, webhookBody)
+	assert.Equal(t, http.StatusInternalServerError, unreachable.Code)
+
+	h.gateway.Put(subscription.StripeSubscription{ID: externalSubID, Status: "active", PeriodEnd: now.AddDate(0, 1, 0)})
 	first := subDoWebhookRequest(h, webhookBody)
 	second := subDoWebhookRequest(h, webhookBody)
 

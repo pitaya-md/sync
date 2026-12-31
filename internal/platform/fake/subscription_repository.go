@@ -3,7 +3,6 @@ package fake
 import (
 	"context"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/pitaya-md/sync/internal/domain"
@@ -60,6 +59,10 @@ func (r *SubscriptionRepository) GetByID(_ context.Context, id uuid.UUID) (*doma
 	}
 	result := *sub
 	return &result, nil
+}
+
+func (r *SubscriptionRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Subscription, error) {
+	return r.GetByID(ctx, id)
 }
 
 func (r *SubscriptionRepository) GetByUserID(_ context.Context, userID uuid.UUID) (*domain.Subscription, error) {
@@ -144,23 +147,5 @@ func (r *SubscriptionRepository) CreateWebhookEvent(_ context.Context, event *do
 	}
 	stored := *event
 	r.webhookEvents[event.ID] = &stored
-	return nil
-}
-
-func (r *SubscriptionRepository) MarkWebhookEventProcessed(_ context.Context, id string, processedAt time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	event, exists := r.webhookEvents[id]
-	if !exists {
-		return domain.ErrNotFound
-	}
-	event.ProcessedAt = processedAt
-	return nil
-}
-
-func (r *SubscriptionRepository) DeleteWebhookEvent(_ context.Context, id string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.webhookEvents, id)
 	return nil
 }

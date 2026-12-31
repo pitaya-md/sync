@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,6 +63,10 @@ func (r *SubscriptionRepository) GetByID(ctx context.Context, id uuid.UUID) (*do
 	return subscriptionResult(r.q(ctx).GetSubscription(ctx, id))
 }
 
+func (r *SubscriptionRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (*domain.Subscription, error) {
+	return subscriptionResult(r.q(ctx).GetSubscriptionForUpdate(ctx, id))
+}
+
 func (r *SubscriptionRepository) GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.Subscription, error) {
 	return subscriptionResult(r.q(ctx).GetSubscriptionByUser(ctx, userID))
 }
@@ -98,15 +101,14 @@ func (r *SubscriptionRepository) Update(ctx context.Context, s *domain.Subscript
 }
 
 func (r *SubscriptionRepository) CreateWebhookEvent(ctx context.Context, e *domain.SubscriptionWebhookEvent) error {
-	return mapError(r.q(ctx).CreateWebhookEvent(ctx, db.CreateWebhookEventParams{
+	created, err := r.q(ctx).CreateWebhookEvent(ctx, db.CreateWebhookEventParams{
 		ID: e.ID, EventType: e.EventType, ProcessedAt: optionalTime(e.ProcessedAt), CreatedAt: e.CreatedAt,
-	}))
-}
-
-func (r *SubscriptionRepository) MarkWebhookEventProcessed(ctx context.Context, id string, processedAt time.Time) error {
-	return expectRows(r.q(ctx).MarkWebhookEventProcessed(ctx, db.MarkWebhookEventProcessedParams{ID: id, ProcessedAt: &processedAt}))
-}
-
-func (r *SubscriptionRepository) DeleteWebhookEvent(ctx context.Context, id string) error {
-	return mapError(r.q(ctx).DeleteWebhookEvent(ctx, id))
+	})
+	if err != nil {
+		return mapError(err)
+	}
+	if created == 0 {
+		return domain.ErrAlreadyExists
+	}
+	return nil
 }
