@@ -5,6 +5,7 @@ import (
 	"github.com/pitaya-md/sync/internal/agent"
 	"github.com/pitaya-md/sync/internal/platform/fake"
 	"github.com/pitaya-md/sync/internal/platform/postgres"
+	"github.com/pitaya-md/sync/internal/profile"
 )
 
 type Repositories struct {
@@ -15,6 +16,7 @@ type Repositories struct {
 	AuthCodes     AuthCodeRepository
 	SignUpCodes   RegistrationCodeRepository
 	AccountPages  AccountSessionRepository
+	Profiles      profile.Repository
 	Vaults        VaultRepository
 	Members       VaultMemberRepository
 	Access        VaultAccessRepository
@@ -72,6 +74,7 @@ func FakeRepositories() Repositories {
 		AuthCodes:     fake.NewAuthCodeRepository(users),
 		SignUpCodes:   fake.NewRegistrationCodeRepository(),
 		AccountPages:  fake.NewAccountSessionRepository(users, devices, refreshTokens),
+		Profiles:      fake.NewProfileRepository(users),
 		Vaults:        vaults,
 		Members:       members,
 		Access:        members,
@@ -106,6 +109,7 @@ func PostgresRepositories(pool *pgxpool.Pool, blobs BlobStorage) Repositories {
 		AuthCodes:     postgres.NewAuthCodeRepository(pool),
 		SignUpCodes:   postgres.NewRegistrationCodeRepository(pool),
 		AccountPages:  postgres.NewAccountSessionRepository(pool),
+		Profiles:      postgres.NewProfileRepository(pool),
 		Vaults:        postgres.NewVaultRepository(pool),
 		Members:       postgres.NewVaultMemberRepository(pool),
 		Access:        postgres.NewVaultAccessRepository(pool),

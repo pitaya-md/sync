@@ -265,6 +265,13 @@ type FileSnapshot struct {
 	CreatedAt        time.Time
 }
 
+type GithubConnection struct {
+	UserID      uuid.UUID
+	GithubID    int64
+	Login       string
+	ConnectedAt time.Time
+}
+
 type NoteShare struct {
 	ID         string
 	VaultID    uuid.UUID
@@ -277,6 +284,13 @@ type NoteShare struct {
 	ExpiresAt  *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type PublicProfile struct {
+	UserID  uuid.UUID
+	Enabled bool
+	Bio     string
+	Site    string
 }
 
 type RealtimeRelay struct {

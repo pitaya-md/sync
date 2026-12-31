@@ -21,6 +21,7 @@ type Set struct {
 	Guests            bool
 	PublicLinks       bool
 	Agents            bool
+	PublicProfiles    bool
 	Subscription      bool
 }
 
@@ -55,6 +56,7 @@ func FromConfig(cfg *config.Config) Set {
 		Guests:            cfg.Feature.Guests,
 		PublicLinks:       cfg.Feature.PublicLinks,
 		Agents:            cfg.Feature.Agents,
+		PublicProfiles:    cfg.GitHubEnabled(),
 		Subscription:      cfg.Subscription.Enabled,
 	}
 }
@@ -129,6 +131,7 @@ func CapabilitiesHandler(set Set, limits Limits, version string, hasAnyAccount A
 				"email_verification":     set.EmailVerification,
 				"password_reset":         set.PasswordReset,
 				"registration_code":      set.EmailVerification,
+				"public_profiles":        set.PublicProfiles,
 				"subscription":           set.Subscription,
 				"vault_summary":          true,
 				"history_cleanup":        true,

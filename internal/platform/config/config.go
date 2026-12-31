@@ -27,6 +27,7 @@ type Config struct {
 	Subscription   SubscriptionConfig `envPrefix:"SUBSCRIPTION_"`
 	DevOps         DevOpsConfig       `envPrefix:"DEVOPS_"`
 	Mail           MailConfig         `envPrefix:"MAIL_"`
+	GitHub         GitHubConfig       `envPrefix:"GITHUB_"`
 	Avatar         AvatarConfig       `envPrefix:"AVATAR_"`
 	Feature        FeatureConfig      `envPrefix:"FEATURE_"`
 	Jobs           JobsConfig         `envPrefix:"JOBS_"`
@@ -149,6 +150,13 @@ type MailConfig struct {
 	Timeout      time.Duration `env:"TIMEOUT" envDefault:"15s"`
 }
 
+type GitHubConfig struct {
+	ClientID     string `env:"CLIENT_ID"`
+	ClientSecret string `env:"CLIENT_SECRET"`
+	URL          string `env:"URL" envDefault:"https://github.com"`
+	APIURL       string `env:"API_URL" envDefault:"https://api.github.com"`
+}
+
 type AvatarConfig struct {
 	MaxBytes int64 `env:"MAX_BYTES" envDefault:"5242880"`
 	Size     int   `env:"SIZE" envDefault:"256"`
@@ -220,6 +228,10 @@ func normalize(cfg *Config) {
 	cfg.Auth.RegistrationMode = strings.ToLower(strings.TrimSpace(cfg.Auth.RegistrationMode))
 	cfg.DevOps.DiscordWebhookURL = strings.TrimSpace(cfg.DevOps.DiscordWebhookURL)
 	cfg.DevOps.DiscordUsername = strings.TrimSpace(cfg.DevOps.DiscordUsername)
+	cfg.GitHub.ClientID = strings.TrimSpace(cfg.GitHub.ClientID)
+	cfg.GitHub.ClientSecret = strings.TrimSpace(cfg.GitHub.ClientSecret)
+	cfg.GitHub.URL = strings.TrimRight(strings.TrimSpace(cfg.GitHub.URL), "/")
+	cfg.GitHub.APIURL = strings.TrimRight(strings.TrimSpace(cfg.GitHub.APIURL), "/")
 	cfg.Mail.Driver = strings.ToLower(strings.TrimSpace(cfg.Mail.Driver))
 	cfg.Mail.Host = strings.TrimSpace(cfg.Mail.Host)
 	cfg.Mail.From = strings.TrimSpace(cfg.Mail.From)
@@ -233,6 +245,10 @@ func normalize(cfg *Config) {
 		}
 	}
 	cfg.CORS.AllowedOrigins = origins
+}
+
+func (cfg *Config) GitHubEnabled() bool {
+	return cfg.GitHub.ClientID != ""
 }
 
 func (cfg *Config) MailEnabled() bool {
@@ -327,6 +343,12 @@ func (cfg *Config) Validate() error {
 	}
 	if err := cfg.validateSiteURL(); err != nil {
 		return err
+	}
+	if (cfg.GitHub.ClientID == "") != (cfg.GitHub.ClientSecret == "") {
+		return fmt.Errorf("PITAYA_GITHUB_CLIENT_ID and PITAYA_GITHUB_CLIENT_SECRET must be set together")
+	}
+	if cfg.GitHubEnabled() && cfg.Server.SiteURL == "" {
+		return fmt.Errorf("PITAYA_GITHUB_CLIENT_ID requires PITAYA_SERVER_SITE_URL")
 	}
 	if err := cfg.resolveFeatures(); err != nil {
 		return err

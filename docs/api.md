@@ -212,6 +212,7 @@ accounts, `Cache-Control` is `no-store`. After the first account exists, it is
     "email_verification": true,
     "password_reset": true,
     "registration_code": true,
+    "public_profiles": false,
     "subscription": false,
     "registration_mode": "open|first-user|closed",
     "registration_available": true,
@@ -563,7 +564,7 @@ needs `Authorization`. Requests from another origin get `403 cross_origin`, read
 that is not JSON gets `415 unsupported_media_type`.
 
 The website of `PITAYA_SERVER_SITE_URL` may read and end the session, and use `/me`, `/me/avatar`,
-`/me/email/verification`, `/sessions`, `/devices` and `/usage`, with `credentials: "include"`. It gets
+`/me/email/verification`, `/sessions`, `/github`, `/profile`, `/devices` and `/usage`, with `credentials: "include"`. It gets
 `403 cross_origin` on what opens a session or touches the password, the email or the keys, which stays on
 the page of the server.
 
@@ -581,6 +582,11 @@ the page of the server.
 | `PUT /account/web/me/recovery` | `{current_password, recovery_wrapped_private_key}` → `200` keys shape. `401 invalid_credentials` for a wrong password, `409 keys_not_set_up` without a private key wrapped by the password |
 | `GET /account/web/sessions` | The browsers that are signed in: `[{id, browser, created_at, expires_at, is_current}]`. `browser` is a name such as `Firefox, Linux`, or empty |
 | `DELETE /account/web/sessions/{sessionID}` | Sign out a browser |
+| `POST /account/web/github/start` | `{url}`, the address of GitHub that asks the person. GitHub returns to `<site>/account/github?code=&state=`, within 10 minutes |
+| `POST /account/web/github` | `{code, state}` → the profile. Only the session that started may finish. `400 github_refused`, `409 github_in_use` when another account has that GitHub account, `409 github_connected` when this one has a different one, `503 github_unavailable` |
+| `DELETE /account/web/github` | Disconnect GitHub. Deletes the public profile too |
+| `GET /account/web/profile` | `{enabled, bio, site, github: {id, login, connected_at} \| null}` |
+| `PUT /account/web/profile` | `{enabled, bio, site}` → the profile. `bio` has up to 160 characters on one line, `site` is an `https` address or empty. `409 github_required` without GitHub |
 | `GET /account/web/devices`, `PATCH`, `DELETE /account/web/devices/{deviceID}` | As `/devices/v1`. `is_current` marks the device that opened the page, which cannot be removed here |
 | `GET /account/web/usage` | As `/subscription/v1/usage` |
 | `GET /account/web/billing`, `POST /account/web/billing/refresh`, `/billing/checkout`, `/billing/portal` | The paid plan, see [Billing on the website](#billing-on-the-website) |
@@ -601,6 +607,26 @@ login of that email and address, so it can answer `429 too_many_attempts` with `
 
 Changing or resetting the password and signing out of every device end all page sessions and pending
 codes of the account. Signing out or removing one device ends those that it opened.
+
+### GET /profiles/v1/{login}
+
+Public. The profile of the person who connected that GitHub login and turned the profile on, or `404`.
+Everything else about the account stays private. An answer may be kept for 5 minutes.
+
+```json
+{
+  "github_id": 7,
+  "login": "lia",
+  "name": "Lia",
+  "avatar_url": "/profiles/v1/lia/avatar/0123456789abcdef.jpg",
+  "bio": "Makes themes",
+  "site": "https://lia.dev"
+}
+```
+
+`github_id` is the number of the GitHub account, which stays the same when the login changes. A server
+without `PITAYA_GITHUB_CLIENT_ID` answers `404 feature_disabled` here and on `/account/web/github` and
+`/account/web/profile`, and `public_profiles` is `false` in the capabilities.
 
 ### POST /auth/v1/token/refresh
 

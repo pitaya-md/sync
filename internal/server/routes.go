@@ -19,6 +19,7 @@ import (
 	"github.com/pitaya-md/sync/internal/platform/httpx"
 	"github.com/pitaya-md/sync/internal/platform/middleware"
 	"github.com/pitaya-md/sync/internal/platform/pages"
+	"github.com/pitaya-md/sync/internal/profile"
 	"github.com/pitaya-md/sync/internal/realtime"
 	"github.com/pitaya-md/sync/internal/share"
 	"github.com/pitaya-md/sync/internal/subscription"
@@ -31,6 +32,7 @@ type routes struct {
 	auth          *auth.Handler
 	account       *account.Handler
 	accountPage   *accountpage.Handler
+	profile       *profile.Handler
 	device        *device.Handler
 	vault         *vault.Handler
 	member        *vault.MemberHandler
@@ -88,6 +90,7 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 	verification := feature.Require(features.EmailVerification)
 	passwordReset := feature.Require(features.PasswordReset)
 	publicLinks := feature.Require(features.PublicLinks)
+	profiles := feature.Require(features.PublicProfiles)
 	agents := feature.Require(features.Agents)
 	apidocs.SetSpec(GenerateOpenAPI())
 	r.With(public).Group(apidocs.Routes)
@@ -167,6 +170,11 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 			r.With(avatars).Delete("/me/avatar", h.account.DeleteAvatar)
 			r.Get("/sessions", h.accountPage.ListSessions)
 			r.Delete("/sessions/{sessionID}", h.accountPage.EndSession)
+			r.With(profiles, sensitive).Post("/github/start", h.profile.StartGitHub)
+			r.With(profiles, sensitive, accountpage.JSONOnly).Post("/github", h.profile.ConnectGitHub)
+			r.With(profiles).Delete("/github", h.profile.DisconnectGitHub)
+			r.With(profiles).Get("/profile", h.profile.Get)
+			r.With(profiles, accountpage.JSONOnly).Put("/profile", h.profile.Save)
 			r.Get("/devices", h.device.List)
 			r.With(accountpage.JSONOnly).Patch("/devices/{deviceID}", h.device.Update)
 			r.Delete("/devices/{deviceID}", h.device.Revoke)
@@ -181,6 +189,8 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 	})
 
 	r.With(avatars, public).Get("/avatars/v1/{userID}/{file}", h.account.ServeAvatar)
+	r.With(profiles, public).Get("/profiles/v1/{login}", h.profile.Published)
+	r.With(profiles, avatars, public).Get("/profiles/v1/{login}/avatar/{file}", h.profile.Avatar)
 	r.With(public).Get("/team-images/v1/{teamID}/{file}", h.team.ServeImage)
 	r.Handle("/assets/v1/*", pages.Assets())
 	r.With(public).Get("/sign-in", h.signIn.Show)

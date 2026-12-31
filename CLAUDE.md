@@ -48,6 +48,7 @@ sync/
     realtime/                  # SSE broker + handler; collab: collab_http.go (connect), collab_session.go,
                                # collab_cluster.go (cross-instance relay), collab_presence_http.go,
                                # collab_ticket_http.go, collab_frames.go; room broker, tickets
+    profile/                   # GitHub connection and public profile (optional, needs a GitHub App)
     share/                     # E2E public note links: service, HTTP, /s/{id} viewer (embedded assets)
     subscription/              # Optional Stripe billing, Free/Dragon plans, usage
     devops/                    # Optional Discord notifications
@@ -166,6 +167,11 @@ struct (`NewService(Deps{...})`). Shared infrastructure lives under `platform/`.
   The website of `PITAYA_SERVER_SITE_URL` may use the routes behind `SameOriginOrSite`; whatever opens a session or
   touches the password, the email or the keys stays behind `SameOrigin`, because the website runs scripts of others.
   An address of the website that a request names goes through `domain.SiteURL.Owns`.
+  The website also connects GitHub (`profile/`): GitHub returns to `{site}/account/github`, because the `Strict`
+  cookie does not travel from github.com. `attempt.go` signs the `state` for the session that started and derives the
+  PKCE verifier from it, so nothing is stored; the GitHub token is dropped after `GET /user`. `public_profiles`
+  belongs to a row of `github_connections` and goes with it. A public answer never carries the account id, not even
+  in the address of the picture, and a login that moved belongs to the newest connection.
   `POST /account/v1/page-link` gives an app a 60 second code (`account_page_links`, only the hash is stored)
   for `{server}/account#code=`. The rows are read on every request. A password change or reset and a sign-out
   of every device delete all of them, a device sign-out or removal those of that device: delete them after
@@ -526,6 +532,7 @@ numbers live in `docs/configuration.md`; keep it in sync when adding config.
 | PITAYA_SERVER_PORT | 8080 | Listen port (`PORT` fallback) |
 | PITAYA_SERVER_PUBLIC_URL | http://localhost:PORT | Public base URL used in email links (required in production) |
 | PITAYA_SERVER_SITE_URL | | Origin of the website that may use the account session (`/account?return_to=`) |
+| PITAYA_GITHUB_CLIENT_ID / _CLIENT_SECRET | | GitHub App of the GitHub connection and public profiles; empty turns both off |
 | PITAYA_SERVER_DRAIN_DELAY | 0s | Time `/ready` reports 503 before streams are closed on shutdown |
 | PITAYA_DATABASE_URL | postgres://pitaya:pitaya@localhost:5432/pitaya_sync?sslmode=disable | PostgreSQL connection (Neon: direct, not `-pooler`) |
 | PITAYA_STORAGE_BACKEND | local | `local`, `r2` or `s3` (plus `_ENDPOINT`, `_ACCESS_KEY`, `_SECRET_KEY`, `_BUCKET`, `_REGION`) |
@@ -561,7 +568,7 @@ numbers live in `docs/configuration.md`; keep it in sync when adding config.
 PostgreSQL 16. Schema is the sequence of `migrations/*.up.sql` (embedded in the binary; run with
 `pitaya-sync migrate up`).
 
-Core tables: `users`, `devices`, `refresh_tokens`, `user_tokens`, `auth_codes`, `registration_codes`, `account_sessions`, `account_page_links`, `vaults`, `vault_members`,
+Core tables: `users`, `devices`, `refresh_tokens`, `user_tokens`, `auth_codes`, `registration_codes`, `account_sessions`, `account_page_links`, `github_connections`, `public_profiles`, `vaults`, `vault_members`,
 `vault_groups`, `vault_group_members`, `vault_path_rules`, `vault_path_access`, `vault_invites`, `vault_keys`, `teams`, `team_members`, `team_invites`, `team_invite_vaults`, `file_snapshots`,
 `file_deltas`, `file_latest`, `sync_events`, `device_vault_cursors`, `blob_uploads_pending`,
 `blob_deletions`, `collab_documents`, `collab_updates`, `collab_presence`, `realtime_relay`,
