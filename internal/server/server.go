@@ -162,17 +162,18 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 		})
 	}
 	authService := auth.NewService(auth.Deps{
-		Users:            repos.Users,
-		Tx:               repos.Tx,
-		Devices:          repos.Devices,
-		RefreshTokens:    repos.RefreshTokens,
-		AuthCodes:        repos.AuthCodes,
-		PageSessions:     repos.AccountPages,
-		Hasher:           hasher,
-		Tokens:           tokens,
-		RefreshExpiry:    cfg.Auth.RefreshTokenExpiry,
-		RegistrationMode: cfg.Auth.RegistrationMode,
-		PreloginSecret:   derivedKey(cfg.Auth.AccessTokenSecret, "pitaya-prelogin-salt"),
+		Users:             repos.Users,
+		Tx:                repos.Tx,
+		Devices:           repos.Devices,
+		RefreshTokens:     repos.RefreshTokens,
+		AuthCodes:         repos.AuthCodes,
+		IdentityRedirects: cfg.Auth.IdentityRedirects,
+		PageSessions:      repos.AccountPages,
+		Hasher:            hasher,
+		Tokens:            tokens,
+		RefreshExpiry:     cfg.Auth.RefreshTokenExpiry,
+		RegistrationMode:  cfg.Auth.RegistrationMode,
+		PreloginSecret:    derivedKey(cfg.Auth.AccessTokenSecret, "pitaya-prelogin-salt"),
 		Registration: auth.RegistrationCodes{
 			Required: features.EmailVerification, Codes: repos.SignUpCodes, Mailer: infra.Mailer,
 			Key: derivedKey(cfg.Auth.AccessTokenSecret, "pitaya-registration-code"), PublicURL: cfg.Server.PublicURL,
@@ -388,7 +389,7 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 		hasAnyAccount: repos.Users.HasAny,
 		signIn: auth.NewSignInPage(auth.SignInPageDeps{
 			Host: hostOf(cfg.Server.PublicURL), PasswordReset: features.PasswordReset, EmailCode: features.EmailVerification,
-			Registration: registration,
+			Registration: registration, Identity: cfg.Auth.IdentityRedirects,
 		}),
 	})
 

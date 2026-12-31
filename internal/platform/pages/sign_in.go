@@ -27,10 +27,13 @@ var signInStrings = map[string]map[string]string{
 		"password":          "Password",
 		"device":            "To use Pitaya on %s",
 		"device.none":       "To use Pitaya on this computer",
+		"website":           "To use your account on %s",
 		"back":              "Back to sign in",
 		"done.title":        "You're signed in",
 		"done.message":      "You can go back to Pitaya.",
 		"done.button":       "Open Pitaya",
+		"done.website":      "You're going back to %s.",
+		"done.continue":     "Continue",
 		"done.stuck":        "Pitaya didn't open?",
 		"done.code":         "Paste this code in Pitaya within 2 minutes",
 		"done.warning":      "Paste it only in Pitaya on this computer. Don't send this code to anyone.",
@@ -52,10 +55,13 @@ var signInStrings = map[string]map[string]string{
 		"password":          "Senha",
 		"device":            "Para usar o Pitaya em %s",
 		"device.none":       "Para usar o Pitaya neste computador",
+		"website":           "Para usar sua conta em %s",
 		"back":              "Voltar para entrar",
 		"done.title":        "Você entrou",
 		"done.message":      "Pode voltar ao Pitaya.",
 		"done.button":       "Abrir o Pitaya",
+		"done.website":      "Você está voltando para %s.",
+		"done.continue":     "Continuar",
 		"done.stuck":        "O Pitaya não abriu?",
 		"done.code":         "Cole este código no Pitaya em até 2 minutos",
 		"done.warning":      "Cole só no Pitaya deste computador. Não envie este código a ninguém.",
@@ -90,6 +96,7 @@ type SignIn struct {
 	Lang          string
 	Host          string
 	DeviceName    string
+	Website       string
 	Request       domain.SignInRequest
 	Register      bool
 	FirstAccount  bool
@@ -120,10 +127,20 @@ func (p SignIn) Title() string {
 }
 
 func (p SignIn) DeviceLine() string {
+	if p.Website != "" {
+		return fmt.Sprintf(p.T("website"), p.Website)
+	}
 	if p.DeviceName == "" {
 		return p.T("device.none")
 	}
 	return fmt.Sprintf(p.T("device"), p.DeviceName)
+}
+
+func (p SignIn) DoneMessage() string {
+	if p.Website != "" {
+		return fmt.Sprintf(p.T("done.website"), p.Website)
+	}
+	return p.T("done.message")
 }
 
 func (p SignIn) Messages() []Message {

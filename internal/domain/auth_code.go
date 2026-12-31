@@ -4,8 +4,11 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -50,13 +53,28 @@ type SignInRequest struct {
 	State               string
 }
 
-func (r SignInRequest) Valid() bool {
-	return ValidSignInRedirect(r.RedirectURI) && r.CodeChallengeMethod == AuthCodeChallengeMethod &&
+func (r SignInRequest) Valid(identity IdentityRedirects) bool {
+	return (ValidSignInRedirect(r.RedirectURI) || identity.Allows(r.RedirectURI)) && r.CodeChallengeMethod == AuthCodeChallengeMethod &&
 		codeChallengeForm.MatchString(r.CodeChallenge) && signInStateForm.MatchString(r.State)
 }
 
 func (r SignInRequest) RedirectWith(code string) string {
 	return r.RedirectURI + "?code=" + code + "&state=" + r.State
+}
+
+type IdentityRedirects []string
+
+func (a IdentityRedirects) Allows(uri string) bool {
+	return slices.Contains(a, uri)
+}
+
+func ValidIdentityRedirect(uri string, allowLocal bool) bool {
+	parsed, err := url.Parse(uri)
+	if err != nil || parsed.String() != uri || parsed.Hostname() == "" || parsed.Path == "" ||
+		parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || strings.Contains(uri, "#") {
+		return false
+	}
+	return parsed.Scheme == "https" || (allowLocal && parsed.Scheme == "http" && parsed.Hostname() == "localhost")
 }
 
 func ValidSignInRedirect(uri string) bool {

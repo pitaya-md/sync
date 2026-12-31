@@ -15,6 +15,7 @@ func RegisterOpenAPI(api huma.API) {
 	apidocs.Document[apidocs.Body[loginRequest], apidocs.Body[loginResponse]](api, apidocs.Op(http.MethodPost, "/auth/v1/login", "login", "Auth", "Log in and register the device", false, http.StatusOK, 400, 401, 403, 409, 413, 429, 500, 503))
 	apidocs.Document[apidocs.Body[authorizeRequest], apidocs.Body[authorizeResponse]](api, apidocs.Op(http.MethodPost, "/auth/v1/authorize", "authorize", "Auth", "Create a single-use sign-in code for an app", false, http.StatusOK, 400, 401, 413, 429, 500, 503))
 	apidocs.Document[apidocs.Body[exchangeRequest], apidocs.Body[loginResponse]](api, apidocs.Op(http.MethodPost, "/auth/v1/token", "exchangeCode", "Auth", "Exchange a sign-in code and register the device", false, http.StatusOK, 400, 403, 409, 413, 429, 500))
+	apidocs.Document[apidocs.Body[identityRequest], apidocs.Body[identityResponse]](api, apidocs.Op(http.MethodPost, "/auth/v1/identity", "identify", "Auth", "Exchange a code of an allowed website for the identity of the person", false, http.StatusOK, 400, 404, 413, 429, 500))
 	apidocs.Document[apidocs.Body[refreshRequest], apidocs.Body[refreshResponse]](api, apidocs.Op(http.MethodPost, "/auth/v1/token/refresh", "refreshToken", "Auth", "Rotate the refresh token", false, http.StatusOK, 400, 401, 403, 413, 429, 500))
 	apidocs.Document[apidocs.Body[logoutRequest], apidocs.Body[httpx.StatusPayload]](api, apidocs.Op(http.MethodPost, "/auth/v1/logout", "logout", "Auth", "Log out this device or every device", true, http.StatusOK, 400, 401, 429, 500))
 

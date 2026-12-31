@@ -34,12 +34,12 @@
 <section class="screen" data-view="done" hidden>
 <span class="tile main">{{template "icon" "check"}}</span>
 <h1 tabindex="-1">{{.T "done.title"}}</h1>
-<p>{{.T "done.message"}}</p>
-<a class="button primary" data-open>{{.T "done.button"}}</a>
-<details class="more"><summary>{{.T "done.stuck"}}</summary>
+<p>{{.DoneMessage}}</p>
+<a class="button primary" data-open>{{if .Website}}{{.T "done.continue"}}{{else}}{{.T "done.button"}}{{end}}</a>
+{{if not .Website}}<details class="more"><summary>{{.T "done.stuck"}}</summary>
 <label class="field">{{.T "done.code"}}<input type="text" data-code readonly data-select-on-focus></label>
 <p class="fine">{{.T "done.warning"}}</p>
-</details>
+</details>{{end}}
 </section>
 
 <noscript><p class="error">{{.T "noscript"}}</p></noscript>
