@@ -9,6 +9,7 @@ var (
 	ErrTokenExpired         = errors.New("token expired")
 	ErrTokenRevoked         = errors.New("token revoked")
 	ErrTokenReuseDetected   = errors.New("token reuse detected")
+	ErrAccountDeleted       = errors.New("account deleted")
 	ErrDeviceRevoked        = errors.New("device revoked")
 	ErrDeviceConflict       = errors.New("device belongs to another account")
 	ErrInsufficientRole     = errors.New("insufficient role")

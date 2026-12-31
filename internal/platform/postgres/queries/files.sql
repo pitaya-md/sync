@@ -93,7 +93,8 @@ SELECT * FROM (
         s.created_by, s.device_id, s.created_at,
         coalesce(u.display_name, '')::text AS author_name,
         coalesce(u.avatar_key, '')::text AS author_avatar_key,
-        coalesce(d.device_name, '')::text AS device_name
+        coalesce(d.device_name, '')::text AS device_name,
+        (u.deleted_at IS NOT NULL)::boolean AS author_deleted
     FROM file_snapshots s
     LEFT JOIN users u ON u.id = s.created_by
     LEFT JOIN devices d ON d.id = s.device_id

@@ -462,6 +462,14 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*RefreshOutp
 		return nil, err
 	}
 
+	user, err := s.users.GetByID(ctx, stored.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, domain.ErrAccountDeleted
+	}
+	if err != nil {
+		return nil, err
+	}
+
 	device, err := s.devices.GetByID(ctx, stored.DeviceID)
 	if err != nil {
 		return nil, err
@@ -479,11 +487,6 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*RefreshOutp
 
 	if time.Now().After(stored.ExpiresAt) {
 		return nil, domain.ErrTokenExpired
-	}
-
-	user, err := s.users.GetByID(ctx, stored.UserID)
-	if err != nil {
-		return nil, err
 	}
 
 	accessToken, err := s.tokens.GenerateAccessToken(user.ID, user.Email, stored.DeviceID)

@@ -74,6 +74,7 @@ type HistoryEntry struct {
 	FileSnapshot
 	AuthorName      string
 	AuthorAvatarKey string
+	AuthorDeleted   bool
 	DeviceName      string
 }
 

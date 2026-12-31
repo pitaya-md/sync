@@ -708,6 +708,7 @@ detection. After that window a rotated token counts as reuse.
 | 401 | `invalid_credentials` | Unknown refresh token |
 | 401 | `token_expired` | Token expired |
 | 401 | `token_reuse` | Token reuse detected on an active device, all sessions revoked |
+| 401 | `account_deleted` | The account of the token was deleted. Only who holds a token of the account that was valid at the deletion gets this, until the token would have expired; anyone else gets `invalid_credentials` |
 | 403 | `device_revoked` | The token's device was revoked |
 
 Refresh loads the device before deciding that a revoked refresh token is reuse.
@@ -2132,6 +2133,9 @@ Up to 200 most recent snapshots of a file.
   }
 ]
 ```
+
+`author_deleted: true` appears only when the author deleted the account. `author_name` is then `Deleted account`, in
+English, for apps that do not read the field.
 
 `purged` appears only on a version whose content was removed by a history cleanup. The entry stays, so
 version numbers have no gaps, with `size_bytes` 0. Downloading it answers `404`; an older version is

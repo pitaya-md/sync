@@ -379,6 +379,7 @@ func (r *FileSnapshotRepository) ListHistory(ctx context.Context, vaultID uuid.U
 			}),
 			AuthorName:      h.AuthorName,
 			AuthorAvatarKey: h.AuthorAvatarKey,
+			AuthorDeleted:   h.AuthorDeleted,
 			DeviceName:      h.DeviceName,
 		}
 	}

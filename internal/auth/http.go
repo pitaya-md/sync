@@ -358,6 +358,8 @@ func WriteError(w http.ResponseWriter, r *http.Request, operation string, err er
 	case errors.Is(err, domain.ErrServerBusy):
 		w.Header().Set("Retry-After", "5")
 		httpx.WriteErrorWithCode(w, http.StatusServiceUnavailable, "server is busy, retry shortly", "server_busy")
+	case errors.Is(err, domain.ErrAccountDeleted):
+		httpx.WriteErrorWithCode(w, http.StatusUnauthorized, "the account was deleted", "account_deleted")
 	case errors.Is(err, domain.ErrDeviceRevoked):
 		httpx.WriteErrorWithCode(w, http.StatusForbidden, "device has been revoked", "device_revoked")
 	case errors.Is(err, domain.ErrDeviceConflict):
@@ -390,6 +392,8 @@ func authResult(err error) string {
 		return "too_many_attempts"
 	case errors.Is(err, domain.ErrServerBusy):
 		return "server_busy"
+	case errors.Is(err, domain.ErrAccountDeleted):
+		return "account_deleted"
 	case errors.Is(err, domain.ErrDeviceRevoked):
 		return "device_revoked"
 	case errors.Is(err, domain.ErrDeviceConflict):

@@ -63,17 +63,18 @@ type renameFileRequest struct {
 }
 
 type historyEntryResponse struct {
-	SnapshotID string `json:"snapshot_id"`
-	Version    int    `json:"version"`
-	SizeBytes  int64  `json:"size_bytes"`
-	Checksum   string `json:"checksum"`
-	AuthorID   string `json:"author_id"`
-	AuthorName string `json:"author_name"`
-	AuthorURL  string `json:"author_avatar_url,omitempty"`
-	DeviceID   string `json:"device_id"`
-	DeviceName string `json:"device_name"`
-	CreatedAt  string `json:"created_at"`
-	Purged     bool   `json:"purged,omitempty"`
+	SnapshotID    string `json:"snapshot_id"`
+	Version       int    `json:"version"`
+	SizeBytes     int64  `json:"size_bytes"`
+	Checksum      string `json:"checksum"`
+	AuthorID      string `json:"author_id"`
+	AuthorName    string `json:"author_name"`
+	AuthorURL     string `json:"author_avatar_url,omitempty"`
+	AuthorDeleted bool   `json:"author_deleted,omitempty"`
+	DeviceID      string `json:"device_id"`
+	DeviceName    string `json:"device_name"`
+	CreatedAt     string `json:"created_at"`
+	Purged        bool   `json:"purged,omitempty"`
 }
 
 type syncEventResponse struct {

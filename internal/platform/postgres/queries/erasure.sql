@@ -20,7 +20,8 @@ WHERE user_id = $1;
 DELETE FROM device_vault_cursors c USING devices d WHERE d.id = c.device_id AND d.user_id = $1;
 
 -- name: EraseRefreshTokensOfUser :exec
-DELETE FROM refresh_tokens WHERE user_id = $1;
+WITH used AS (DELETE FROM refresh_tokens u WHERE u.user_id = $1 AND u.revoked)
+UPDATE refresh_tokens t SET revoked = true WHERE t.user_id = $1 AND NOT t.revoked;
 
 -- name: EraseUserTokensOfUser :exec
 DELETE FROM user_tokens WHERE user_id = $1;

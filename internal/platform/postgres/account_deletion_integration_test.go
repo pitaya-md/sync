@@ -60,6 +60,7 @@ type account struct {
 	id    uuid.UUID
 	email string
 	app   map[string]string
+	token string
 	page  map[string]string
 }
 
@@ -127,7 +128,8 @@ func (w *deletionWorld) join(name, email string) *account {
 	}, nil)
 	require.Equal(w.t, http.StatusOK, rec.Code, rec.Body.String())
 	var tokens struct {
-		AccessToken string `json:"access_token"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
 	}
 	require.NoError(w.t, json.NewDecoder(rec.Body).Decode(&tokens))
 	user, err := w.repos.Users.GetByEmail(context.Background(), email)
@@ -137,7 +139,7 @@ func (w *deletionWorld) join(name, email string) *account {
 	require.Equal(w.t, http.StatusOK, rec.Code, rec.Body.String())
 	cookie := rec.Result().Cookies()[0]
 	return &account{
-		id: user.ID, email: email,
+		id: user.ID, email: email, token: tokens.RefreshToken,
 		app:  map[string]string{"Authorization": "Bearer " + tokens.AccessToken, "X-Device-ID": device},
 		page: map[string]string{"Cookie": cookie.Name + "=" + cookie.Value, "X-Account-ID": user.ID.String()},
 	}
@@ -363,7 +365,7 @@ func TestDeletingAnAccount(t *testing.T) {
 	assert.Equal(t, []string{"owner", "owner"}, w.strings(`SELECT role FROM vault_members WHERE user_id = $1 AND vault_id = ANY($2)`, ana.id, []uuid.UUID{shared, ofPress}))
 	assert.Equal(t, []string{"owner"}, w.strings(`SELECT role FROM team_members WHERE team_id = $1`, teamOfLia))
 
-	assert.Equal(t, []string{"devices.user_id", "file_latest.created_by", "file_latest.last_modified_by", "file_snapshots.created_by", "sync_events.actor_id", "users.id"}, w.columnsPointingTo(lia.id))
+	assert.Equal(t, []string{"devices.user_id", "file_latest.created_by", "file_latest.last_modified_by", "file_snapshots.created_by", "refresh_tokens.user_id", "sync_events.actor_id", "users.id"}, w.columnsPointingTo(lia.id))
 	assert.Equal(t, []string{"email_outbox"}, w.tablesNaming(mark + "@example.com")[:1])
 	assert.Equal(t, []string{"email_outbox"}, w.tablesNaming("lia-"+mark))
 	assert.ElementsMatch(t, []string{"account_deleted " + lia.email, "ownership_received " + ana.email, "ownership_received " + ana.email, "ownership_received " + ana.email},
@@ -371,6 +373,14 @@ func TestDeletingAnAccount(t *testing.T) {
 	history := w.send(http.MethodGet, "/sync/v1/vaults/"+of.String()+"/files/history?path=chapter.md", nil, ana.app)
 	assert.Equal(t, http.StatusOK, history.Code)
 	assert.Contains(t, history.Body.String(), domain.DeletedAccountName)
+	assert.Contains(t, history.Body.String(), `"author_deleted":true`)
+
+	renew := func(token string) *httptest.ResponseRecorder {
+		return w.send(http.MethodPost, "/auth/v1/token/refresh", map[string]string{"refresh_token": token}, nil)
+	}
+	assert.Contains(t, renew(lia.token).Body.String(), "account_deleted")
+	assert.Contains(t, renew("unknown").Body.String(), "invalid_credentials")
+	assert.Equal(t, http.StatusOK, renew(ana.token).Code)
 
 	janitor := job.NewBlobJanitor(w.repos.Tx, w.repos.BlobQueue, w.blobs, time.Hour)
 	w.blobs.refuse = true
@@ -470,6 +480,6 @@ func TestADeletedAccountGainsNothingFromARequestThatWaited(t *testing.T) {
 	for i, answer := range answers {
 		assert.Equal(t, http.StatusNotFound, answer.Code, requests[i].path+" "+answer.Body.String())
 	}
-	assert.Equal(t, []string{"devices.user_id", "users.id"}, w.columnsPointingTo(lia.id))
+	assert.Equal(t, []string{"devices.user_id", "refresh_tokens.user_id", "users.id"}, w.columnsPointingTo(lia.id))
 	assert.Empty(t, w.tablesNaming("Orphan "+mark))
 }
