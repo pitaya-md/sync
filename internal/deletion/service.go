@@ -162,13 +162,6 @@ func (s *Service) Delete(ctx context.Context, input DeleteInput) error {
 	if err != nil {
 		return err
 	}
-	planned, err := loader{Service: s}.plan(ctx, input.UserID)
-	if err != nil {
-		return err
-	}
-	if err := planned.decide(input.Decisions); err != nil {
-		return err
-	}
 
 	ctx = context.WithoutCancel(ctx)
 	var done *plan
