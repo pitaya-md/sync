@@ -30,8 +30,7 @@ function finish(redirectUrl, isNew) {
 	if (!redirectUrl.startsWith(`${redirectUri}?`)) throw new Failure("failed")
 	const view = show("done")
 	view.querySelector("[data-open]").href = redirectUrl
-	const code = view.querySelector("[data-code]")
-	if (code) code.value = new URLSearchParams(redirectUrl.slice(redirectUri.length)).get("code")
+	view.querySelector("[data-code]").value = new URLSearchParams(redirectUrl.slice(redirectUri.length)).get("code")
 	if (isNew) window.location.assign(redirectUrl)
 }
 

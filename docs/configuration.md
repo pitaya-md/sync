@@ -256,7 +256,6 @@ the default comes from `PITAYA_DEPLOYMENT` or `PITAYA_PROTECTION` as listed abov
 | `PITAYA_AUTH_REFRESH_TOKEN_EXPIRY` | `2160h` | Refresh token lifetime (90 days) |
 | `PITAYA_AUTH_ISSUER` | `pitaya-sync` | JWT issuer, checked on validation |
 | `PITAYA_AUTH_REGISTRATION_MODE` | `open` | `open`, `first-user` or `closed` |
-| `PITAYA_AUTH_IDENTITY_REDIRECTS` | | Exact addresses, separated by commas, of websites that may ask who signed in (`POST /auth/v1/identity`). They need `https` and a path; `http://localhost` works outside production |
 | `PITAYA_VAULT_KEY_SECRET` | derived outside production | Wraps managed vault keys. Required in production, at least 32 characters. Outside production an empty value derives a key from `PITAYA_AUTH_ACCESS_TOKEN_SECRET` and logs a warning |
 
 ### Rate limits and protection

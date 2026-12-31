@@ -88,35 +88,3 @@ func (h *Handler) Exchange(w http.ResponseWriter, r *http.Request) {
 	telemetry.AuthAttempt(r.Context(), "code_exchange", "ok")
 	httpx.WriteJSON(w, http.StatusOK, newLoginResponse(output))
 }
-
-type identityRequest struct {
-	Code         string `json:"code"`
-	CodeVerifier string `json:"code_verifier"`
-	RedirectURI  string `json:"redirect_uri"`
-}
-
-type identityResponse struct {
-	UserID        string `json:"user_id"`
-	DisplayName   string `json:"display_name"`
-	AvatarURL     string `json:"avatar_url"`
-	EmailVerified bool   `json:"email_verified"`
-}
-
-func (h *Handler) Identify(w http.ResponseWriter, r *http.Request) {
-	var req identityRequest
-	if !httpx.DecodeJSON(w, r, &req) {
-		return
-	}
-	user, err := h.auth.Identify(r.Context(), IdentifyInput(req))
-	if err != nil {
-		WriteError(w, r, "identity", err)
-		return
-	}
-	telemetry.AuthAttempt(r.Context(), "identity", "ok")
-	httpx.WriteJSON(w, http.StatusOK, identityResponse{
-		UserID:        user.ID.String(),
-		DisplayName:   user.DisplayName,
-		AvatarURL:     user.AvatarURL(),
-		EmailVerified: user.EmailVerifiedAt != nil,
-	})
-}

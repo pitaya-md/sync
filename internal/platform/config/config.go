@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/caarlos0/env/v11"
-	"github.com/pitaya-md/sync/internal/domain"
 )
 
 type Config struct {
@@ -85,7 +84,6 @@ type AuthConfig struct {
 	RefreshTokenExpiry time.Duration `env:"REFRESH_TOKEN_EXPIRY" envDefault:"2160h"`
 	Issuer             string        `env:"ISSUER" envDefault:"pitaya-sync"`
 	RegistrationMode   string        `env:"REGISTRATION_MODE" envDefault:"open"`
-	IdentityRedirects  []string      `env:"IDENTITY_REDIRECTS" envSeparator:","`
 }
 
 type RateLimitConfig struct {
@@ -293,11 +291,6 @@ func (cfg *Config) Validate() error {
 	}
 	if cfg.Auth.RegistrationMode != "open" && cfg.Auth.RegistrationMode != "first-user" && cfg.Auth.RegistrationMode != "closed" {
 		return fmt.Errorf("auth registration mode must be open, first-user, or closed")
-	}
-	for _, address := range cfg.Auth.IdentityRedirects {
-		if !domain.ValidIdentityRedirect(address, cfg.Server.Environment != "production") {
-			return fmt.Errorf("PITAYA_AUTH_IDENTITY_REDIRECTS must list exact https addresses with a path and no query")
-		}
 	}
 	if cfg.Auth.Issuer == "pitaya-agent" {
 		return fmt.Errorf("PITAYA_AUTH_ISSUER must not be pitaya-agent")

@@ -151,8 +151,7 @@ struct (`NewService(Deps{...})`). Shared infrastructure lives under `platform/`.
   Bcrypt runs behind a semaphore (`503 server_busy` after 3s)
 - `POST /auth/v1/authorize` (`auth/browser.go`) checks the password through the same `verifyCredentials` as
   login and stores only the hash of a code in `auth_codes`: 120 seconds, one use, PKCE `S256`, exact return
-  addresses in `domain/auth_code.go`. Websites in `PITAYA_AUTH_IDENTITY_REDIRECTS` use the same page, but their codes
-  work only at `POST /auth/v1/identity`, which answers who signed in and never gives a token or a session. `POST /auth/v1/token` locks the row and spends the code in the
+  addresses in `domain/auth_code.go`. `POST /auth/v1/token` locks the row and spends the code in the
   transaction that opens the session, so `device_conflict` and `limit_reached` keep it and a wrong proof
   spends it. A password change or reset deletes the pending codes before it revokes the refresh tokens
 - With `email_verification` on, `POST /auth/v1/register` needs a code (`auth/registration_code.go`,

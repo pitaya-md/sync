@@ -17,24 +17,23 @@ import (
 )
 
 type Service struct {
-	users             UserRepository
-	tx                Transactor
-	devices           DeviceRepository
-	refreshTokens     RefreshTokenRepository
-	authCodes         AuthCodeRepository
-	pageSessions      PageSessions
-	hasher            PasswordHasher
-	tokens            TokenGenerator
-	devops            devops.Notifier
-	refreshExpiry     time.Duration
-	registrationMode  string
-	preloginSecret    []byte
-	registration      RegistrationCodes
-	throttle          *LoginThrottle
-	maxDevices        int
-	deviceLimit       func(ctx context.Context, userID uuid.UUID) (int, error)
-	revoker           TokenRevoker
-	identityRedirects domain.IdentityRedirects
+	users            UserRepository
+	tx               Transactor
+	devices          DeviceRepository
+	refreshTokens    RefreshTokenRepository
+	authCodes        AuthCodeRepository
+	pageSessions     PageSessions
+	hasher           PasswordHasher
+	tokens           TokenGenerator
+	devops           devops.Notifier
+	refreshExpiry    time.Duration
+	registrationMode string
+	preloginSecret   []byte
+	registration     RegistrationCodes
+	throttle         *LoginThrottle
+	maxDevices       int
+	deviceLimit      func(ctx context.Context, userID uuid.UUID) (int, error)
+	revoker          TokenRevoker
 }
 
 type Transactor interface {
@@ -42,24 +41,23 @@ type Transactor interface {
 }
 
 type Deps struct {
-	Users             UserRepository
-	Tx                Transactor
-	Devices           DeviceRepository
-	RefreshTokens     RefreshTokenRepository
-	AuthCodes         AuthCodeRepository
-	PageSessions      PageSessions
-	Hasher            PasswordHasher
-	Tokens            TokenGenerator
-	RefreshExpiry     time.Duration
-	RegistrationMode  string
-	PreloginSecret    []byte
-	Registration      RegistrationCodes
-	DevOps            devops.Notifier
-	Throttle          *LoginThrottle
-	MaxDevices        int
-	DeviceLimit       func(ctx context.Context, userID uuid.UUID) (int, error)
-	Revoker           TokenRevoker
-	IdentityRedirects domain.IdentityRedirects
+	Users            UserRepository
+	Tx               Transactor
+	Devices          DeviceRepository
+	RefreshTokens    RefreshTokenRepository
+	AuthCodes        AuthCodeRepository
+	PageSessions     PageSessions
+	Hasher           PasswordHasher
+	Tokens           TokenGenerator
+	RefreshExpiry    time.Duration
+	RegistrationMode string
+	PreloginSecret   []byte
+	Registration     RegistrationCodes
+	DevOps           devops.Notifier
+	Throttle         *LoginThrottle
+	MaxDevices       int
+	DeviceLimit      func(ctx context.Context, userID uuid.UUID) (int, error)
+	Revoker          TokenRevoker
 }
 
 func NewService(d Deps) *Service {
@@ -68,24 +66,23 @@ func NewService(d Deps) *Service {
 		mode = "open"
 	}
 	return &Service{
-		users:             d.Users,
-		tx:                d.Tx,
-		devices:           d.Devices,
-		refreshTokens:     d.RefreshTokens,
-		authCodes:         d.AuthCodes,
-		pageSessions:      d.PageSessions,
-		hasher:            d.Hasher,
-		tokens:            d.Tokens,
-		refreshExpiry:     d.RefreshExpiry,
-		registrationMode:  mode,
-		preloginSecret:    d.PreloginSecret,
-		registration:      d.Registration,
-		devops:            d.DevOps,
-		throttle:          d.Throttle,
-		maxDevices:        d.MaxDevices,
-		deviceLimit:       d.DeviceLimit,
-		revoker:           d.Revoker,
-		identityRedirects: d.IdentityRedirects,
+		users:            d.Users,
+		tx:               d.Tx,
+		devices:          d.Devices,
+		refreshTokens:    d.RefreshTokens,
+		authCodes:        d.AuthCodes,
+		pageSessions:     d.PageSessions,
+		hasher:           d.Hasher,
+		tokens:           d.Tokens,
+		refreshExpiry:    d.RefreshExpiry,
+		registrationMode: mode,
+		preloginSecret:   d.PreloginSecret,
+		registration:     d.Registration,
+		devops:           d.DevOps,
+		throttle:         d.Throttle,
+		maxDevices:       d.MaxDevices,
+		deviceLimit:      d.DeviceLimit,
+		revoker:          d.Revoker,
 	}
 }
 
