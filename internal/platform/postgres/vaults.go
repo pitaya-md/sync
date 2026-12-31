@@ -254,7 +254,7 @@ func toMember(m db.VaultMember) domain.VaultMember {
 }
 
 func (r *VaultMemberRepository) Add(ctx context.Context, m *domain.VaultMember) error {
-	return mapError(r.q(ctx).AddMember(ctx, db.AddMemberParams{VaultID: m.VaultID, UserID: m.UserID, Role: m.Role, JoinedAt: m.JoinedAt}))
+	return expectRows(r.q(ctx).AddMember(ctx, db.AddMemberParams{VaultID: m.VaultID, UserID: m.UserID, Role: m.Role, JoinedAt: m.JoinedAt}))
 }
 
 func (r *VaultMemberRepository) GetByVaultAndUser(ctx context.Context, vaultID, userID uuid.UUID) (*domain.VaultMember, error) {

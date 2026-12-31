@@ -24,9 +24,10 @@ JOIN teams t ON t.id = m.team_id
 WHERE m.user_id = $1
 ORDER BY m.created_at;
 
--- name: AddTeamMember :exec
+-- name: AddTeamMember :execrows
 INSERT INTO team_members (team_id, user_id, role, created_at)
-VALUES (@team_id, @user_id, @role, @created_at);
+SELECT @team_id, u.id, @role, @created_at FROM users u WHERE u.id = @user_id AND u.deleted_at IS NULL
+FOR KEY SHARE;
 
 -- name: GetTeamMember :one
 SELECT * FROM team_members WHERE team_id = @team_id AND user_id = @user_id;

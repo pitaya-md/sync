@@ -13,7 +13,7 @@ SELECT pg_advisory_xact_lock(hashtext('pitaya.registrations'));
 SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: LockUser :one
-SELECT id FROM users WHERE id = $1 FOR UPDATE;
+SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
 
 -- name: GetUserByEmail :one
 SELECT * FROM users WHERE lower(email) = lower(@email::text) AND deleted_at IS NULL;

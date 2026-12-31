@@ -41,26 +41,30 @@ func (q *Queries) AddTeamInviteVaults(ctx context.Context, arg AddTeamInviteVaul
 	return err
 }
 
-const addTeamMember = `-- name: AddTeamMember :exec
+const addTeamMember = `-- name: AddTeamMember :execrows
 INSERT INTO team_members (team_id, user_id, role, created_at)
-VALUES ($1, $2, $3, $4)
+SELECT $1, u.id, $2, $3 FROM users u WHERE u.id = $4 AND u.deleted_at IS NULL
+FOR KEY SHARE
 `
 
 type AddTeamMemberParams struct {
 	TeamID    uuid.UUID
-	UserID    uuid.UUID
 	Role      domain.TeamRole
 	CreatedAt time.Time
+	UserID    uuid.UUID
 }
 
-func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, addTeamMember,
+func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addTeamMember,
 		arg.TeamID,
-		arg.UserID,
 		arg.Role,
 		arg.CreatedAt,
+		arg.UserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createTeam = `-- name: CreateTeam :exec

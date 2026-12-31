@@ -94,7 +94,7 @@ func (r *TeamRepository) ListForUser(ctx context.Context, userID uuid.UUID) ([]d
 }
 
 func (r *TeamRepository) AddMember(ctx context.Context, member *domain.TeamMember) error {
-	return mapError(r.q(ctx).AddTeamMember(ctx, db.AddTeamMemberParams{
+	return expectRows(r.q(ctx).AddTeamMember(ctx, db.AddTeamMemberParams{
 		TeamID: member.TeamID, UserID: member.UserID, Role: member.Role, CreatedAt: member.CreatedAt,
 	}))
 }

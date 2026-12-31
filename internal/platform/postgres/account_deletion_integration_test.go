@@ -23,6 +23,7 @@ import (
 	"github.com/pitaya-md/sync/internal/platform/bus"
 	"github.com/pitaya-md/sync/internal/platform/config"
 	"github.com/pitaya-md/sync/internal/platform/fake"
+	"github.com/pitaya-md/sync/internal/platform/postgres"
 	"github.com/pitaya-md/sync/internal/server"
 	"github.com/pitaya-md/sync/internal/subscription"
 	"github.com/pitaya-md/sync/internal/subscription/stripetest"
@@ -424,4 +425,51 @@ func TestTheAccountThatRunsTheServerStaysWhileThereAreOthers(t *testing.T) {
 	rec := w.delete(lia, "password123", nil, nil)
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), "instance_admin")
+}
+
+func TestADeletedAccountGainsNothingFromARequestThatWaited(t *testing.T) {
+	w := newDeletionWorld(t)
+	ctx, mark := context.Background(), uuid.NewString()[:8]
+	ana := w.join("Ana", "ana-"+mark+"@example.com")
+	lia := w.join("Lia", "lia-"+mark+"@example.com")
+	_, err := w.pool.Exec(ctx, `UPDATE users SET email_verified_at = now() WHERE id = ANY($1)`, []uuid.UUID{ana.id, lia.id})
+	require.NoError(t, err)
+	vault := w.created("/vaults/v1/", map[string]string{"name": "Of Ana", "encryption_mode": "managed"}, ana.app)
+	team := w.created("/teams/v1/", map[string]string{"name": "Press"}, ana.app)
+	vaultInvite := w.created("/vaults/v1/"+vault.String()+"/invites/", map[string]string{"invitee_email": lia.email, "role": "editor"}, ana.app)
+	teamInvite := w.created("/teams/v1/"+team.String()+"/invites", map[string]string{"invitee_email": lia.email, "role": "member"}, ana.app)
+	requests := []struct {
+		path    string
+		payload map[string]string
+	}{
+		{"/vaults/v1/", map[string]string{"name": "Orphan " + mark, "encryption_mode": "e2e"}},
+		{"/teams/v1/", map[string]string{"name": "Orphan " + mark}},
+		{"/vaults/v1/invites/accept", map[string]string{"invite_id": vaultInvite.String()}},
+		{"/teams/v1/invites/accept", map[string]string{"invite_id": teamInvite.String()}},
+	}
+
+	elsewhere := integrationPool(t)
+	accounts := postgres.NewErasureRepository(elsewhere)
+	answers := make([]*httptest.ResponseRecorder, len(requests))
+	var wg sync.WaitGroup
+	require.NoError(t, postgres.NewTransactor(elsewhere).RunInTx(ctx, func(locked context.Context) error {
+		user, err := accounts.Lock(locked, lia.id)
+		require.NoError(t, err)
+		for i, request := range requests {
+			wg.Go(func() { answers[i] = w.send(http.MethodPost, request.path, request.payload, lia.app) })
+		}
+		require.Eventually(t, func() bool {
+			var waiting int
+			err := elsewhere.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+			return err == nil && waiting == len(requests)
+		}, 5*time.Second, 10*time.Millisecond)
+		return accounts.Erase(locked, user)
+	}))
+	wg.Wait()
+
+	for i, answer := range answers {
+		assert.Equal(t, http.StatusNotFound, answer.Code, requests[i].path+" "+answer.Body.String())
+	}
+	assert.Equal(t, []string{"devices.user_id", "users.id"}, w.columnsPointingTo(lia.id))
+	assert.Empty(t, w.tablesNaming("Orphan "+mark))
 }
