@@ -172,6 +172,10 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 			r.Delete("/devices/{deviceID}", h.device.Revoke)
 			if h.subscription != nil {
 				r.Get("/usage", h.subscription.GetUsage)
+				r.Get("/billing", h.subscription.GetBilling)
+				r.Post("/billing/refresh", h.subscription.RefreshBilling)
+				r.With(accountpage.JSONOnly).Post("/billing/checkout", h.subscription.CreateCheckout)
+				r.With(accountpage.JSONOnly).Post("/billing/portal", h.subscription.OpenPortal)
 			}
 		})
 	})

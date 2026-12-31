@@ -12,6 +12,7 @@ import (
 )
 
 type fakeStripeAPI struct {
+	stripeAPI
 	customerParams *stripe.CustomerCreateParams
 	checkoutParams *stripe.CheckoutSessionCreateParams
 	customer       *stripe.Customer

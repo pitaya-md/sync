@@ -595,6 +595,11 @@ returns `500`, so Stripe sends it again. The end of another subscription never c
 Checkout returns the page that is still open instead of a second one, and `409 already_subscribed`
 while a subscription lives. Its return addresses must be on `PITAYA_SERVER_SITE_URL`.
 
+The website shows the plan through `/account/web/billing*`. Prices come from Stripe and are never in the code.
+Reading the plan takes no lock, because a change holds the row while Stripe answers. A refund is made by hand
+in the Stripe Dashboard; `endPaidBack` then ends the subscription. `stripetest.Server` is a local Stripe over HTTP
+for tests of the whole flow; it goes in through `server.Infra.Stripe`.
+
 ## Current State
 
 - Auth, devices, vaults/members/invites/keys, file sync (snapshots, deltas, batch, list paging),

@@ -22,6 +22,11 @@ type stripeAPI interface {
 	CreateCheckoutSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams) (*stripe.CheckoutSession, error)
 	GetCheckoutSession(ctx context.Context, id string) (*stripe.CheckoutSession, error)
 	GetSubscription(ctx context.Context, id string) (*stripe.Subscription, error)
+	UpdateSubscription(ctx context.Context, id string, params *stripe.SubscriptionUpdateParams) error
+	CancelSubscription(ctx context.Context, id string) error
+	GetCustomer(ctx context.Context, id string) (*stripe.Customer, error)
+	ListInvoicePayments(ctx context.Context, params *stripe.InvoicePaymentListParams) ([]*stripe.InvoicePayment, error)
+	CreatePortalSession(ctx context.Context, params *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error)
 }
 
 type sdkAPI struct {
@@ -41,7 +46,38 @@ func (api sdkAPI) GetCheckoutSession(ctx context.Context, id string) (*stripe.Ch
 }
 
 func (api sdkAPI) GetSubscription(ctx context.Context, id string) (*stripe.Subscription, error) {
-	return api.client.V1Subscriptions.Retrieve(ctx, id, nil)
+	params := &stripe.SubscriptionRetrieveParams{}
+	params.AddExpand("items.data.price.currency_options")
+	return api.client.V1Subscriptions.Retrieve(ctx, id, params)
+}
+
+func (api sdkAPI) UpdateSubscription(ctx context.Context, id string, params *stripe.SubscriptionUpdateParams) error {
+	_, err := api.client.V1Subscriptions.Update(ctx, id, params)
+	return err
+}
+
+func (api sdkAPI) CancelSubscription(ctx context.Context, id string) error {
+	_, err := api.client.V1Subscriptions.Cancel(ctx, id, nil)
+	return err
+}
+
+func (api sdkAPI) GetCustomer(ctx context.Context, id string) (*stripe.Customer, error) {
+	return api.client.V1Customers.Retrieve(ctx, id, nil)
+}
+
+func (api sdkAPI) ListInvoicePayments(ctx context.Context, params *stripe.InvoicePaymentListParams) ([]*stripe.InvoicePayment, error) {
+	var payments []*stripe.InvoicePayment
+	for payment, err := range api.client.V1InvoicePayments.List(ctx, params).All(ctx) {
+		if err != nil {
+			return nil, err
+		}
+		payments = append(payments, payment)
+	}
+	return payments, nil
+}
+
+func (api sdkAPI) CreatePortalSession(ctx context.Context, params *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
+	return api.client.V1BillingPortalSessions.Create(ctx, params)
 }
 
 type Client struct {
@@ -50,7 +86,12 @@ type Client struct {
 }
 
 func NewClient(secretKey string, priceID string) *Client {
+	return NewClientAt(stripe.APIURL, secretKey, priceID)
+}
+
+func NewClientAt(address, secretKey, priceID string) *Client {
 	backends := stripe.NewBackendsWithConfig(&stripe.BackendConfig{
+		URL:               stripe.String(address),
 		HTTPClient:        &http.Client{Timeout: stripeRequestTimeout},
 		MaxNetworkRetries: stripe.Int64(1),
 	})
@@ -153,10 +194,127 @@ func (c *Client) GetSubscription(ctx context.Context, id string) (*StripeSubscri
 		PeriodEnd:   periodEnd,
 		EndedAt:     stripeUnixTime(subscription.EndedAt),
 	}
+	if subscription.CancelAtPeriodEnd {
+		found.EndsAt = periodEnd
+	} else {
+		found.EndsAt = stripeUnixTime(subscription.CancelAt)
+	}
+	if subscription.LatestInvoice != nil {
+		found.LatestInvoiceID = subscription.LatestInvoice.ID
+	}
+	setPrice(found, subscription)
 	if found.GrantsAccess() && found.PeriodEnd.IsZero() {
 		return nil, fmt.Errorf("stripe subscription %s has no billing period", id)
 	}
 	return found, nil
+}
+
+func setPrice(found *StripeSubscription, subscription *stripe.Subscription) {
+	if subscription.Items == nil || len(subscription.Items.Data) != 1 {
+		return
+	}
+	item := subscription.Items.Data[0]
+	price := item.Price
+	if price == nil || price.Recurring == nil {
+		return
+	}
+	unit := price.UnitAmount
+	if price.Currency != subscription.Currency {
+		option := price.CurrencyOptions[string(subscription.Currency)]
+		if option == nil {
+			return
+		}
+		unit = option.UnitAmount
+	}
+	found.Amount = unit * item.Quantity
+	found.Currency = string(subscription.Currency)
+	found.Interval = string(price.Recurring.Interval)
+	found.IntervalCount = price.Recurring.IntervalCount
+}
+
+func (c *Client) CancelSubscription(ctx context.Context, id string) error {
+	if err := c.api.CancelSubscription(ctx, id); err != nil {
+		return fmt.Errorf("cancel stripe subscription: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) UseCustomerCard(ctx context.Context, customerID, subscriptionID string) error {
+	customer, err := c.api.GetCustomer(ctx, customerID)
+	if err != nil {
+		return stripeReadError("customer", err)
+	}
+	subscription, err := c.api.GetSubscription(ctx, subscriptionID)
+	if err != nil {
+		return stripeReadError("subscription", err)
+	}
+	if customer.InvoiceSettings == nil || customer.InvoiceSettings.DefaultPaymentMethod == nil || subscription.DefaultPaymentMethod == nil {
+		return nil
+	}
+	card := customer.InvoiceSettings.DefaultPaymentMethod.ID
+	if subscription.DefaultPaymentMethod.ID == card || subscription.Status == stripeStatusCanceled || subscription.Status == stripeStatusIncompleteExpired {
+		return nil
+	}
+	if err := c.api.UpdateSubscription(ctx, subscriptionID, &stripe.SubscriptionUpdateParams{DefaultPaymentMethod: stripe.String(card)}); err != nil {
+		return fmt.Errorf("update card of stripe subscription: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) InvoicePaidBy(ctx context.Context, paymentIntentID string) (*PaidInvoice, error) {
+	params := &stripe.InvoicePaymentListParams{
+		Payment: &stripe.InvoicePaymentListPaymentParams{
+			Type:          stripe.String(string(stripe.InvoicePaymentPaymentTypePaymentIntent)),
+			PaymentIntent: stripe.String(paymentIntentID),
+		},
+		Status: stripe.String("paid"),
+	}
+	params.AddExpand("data.invoice")
+	payments, err := c.api.ListInvoicePayments(ctx, params)
+	if err != nil {
+		return nil, stripeReadError("invoice payments", err)
+	}
+	for _, payment := range payments {
+		invoice := payment.Invoice
+		if invoice == nil || invoice.Parent == nil || invoice.Parent.SubscriptionDetails == nil {
+			continue
+		}
+		if id := stripeSubscriptionID(invoice.Parent.SubscriptionDetails.Subscription); id != "" {
+			return &PaidInvoice{ID: invoice.ID, SubscriptionID: id}, nil
+		}
+	}
+	return nil, domain.ErrNotFound
+}
+
+func (c *Client) CreatePortal(ctx context.Context, input PortalInput) (string, error) {
+	params := &stripe.BillingPortalSessionCreateParams{
+		Customer:  stripe.String(input.CustomerID),
+		ReturnURL: stripe.String(input.ReturnURL),
+	}
+	backToSite := &stripe.BillingPortalSessionCreateFlowDataAfterCompletionParams{
+		Type:     stripe.String("redirect"),
+		Redirect: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionRedirectParams{ReturnURL: stripe.String(input.ReturnURL)},
+	}
+	switch input.Action {
+	case PortalCard:
+		params.FlowData = &stripe.BillingPortalSessionCreateFlowDataParams{
+			Type:            stripe.String("payment_method_update"),
+			AfterCompletion: backToSite,
+		}
+	case PortalCancel:
+		params.FlowData = &stripe.BillingPortalSessionCreateFlowDataParams{
+			Type:            stripe.String("subscription_cancel"),
+			AfterCompletion: backToSite,
+			SubscriptionCancel: &stripe.BillingPortalSessionCreateFlowDataSubscriptionCancelParams{
+				Subscription: stripe.String(input.SubscriptionID),
+			},
+		}
+	}
+	session, err := c.api.CreatePortalSession(ctx, params)
+	if err != nil {
+		return "", fmt.Errorf("create stripe portal session: %w", err)
+	}
+	return session.URL, nil
 }
 
 func stripeReadError(object string, err error) error {

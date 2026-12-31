@@ -18,12 +18,16 @@ type Gateway struct {
 	CheckoutErr  error
 	ReadErr      error
 	LastCheckout subscription.CheckoutInput
+	LastPortal   subscription.PortalInput
+	CardUpdates  []string
+	Invoices     map[string]subscription.PaidInvoice
 }
 
 func NewGateway() *Gateway {
 	return &Gateway{
 		checkouts:     make(map[string]subscription.Checkout),
 		subscriptions: make(map[string]subscription.StripeSubscription),
+		Invoices:      make(map[string]subscription.PaidInvoice),
 	}
 }
 
@@ -57,6 +61,38 @@ func (g *Gateway) GetSubscription(_ context.Context, id string) (*subscription.S
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return read(g.ReadErr, g.subscriptions, id)
+}
+
+func (g *Gateway) CancelSubscription(_ context.Context, id string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	found, ok := g.subscriptions[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	found.Status = "canceled"
+	g.subscriptions[id] = found
+	return nil
+}
+
+func (g *Gateway) UseCustomerCard(_ context.Context, _, subscriptionID string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.CardUpdates = append(g.CardUpdates, subscriptionID)
+	return nil
+}
+
+func (g *Gateway) InvoicePaidBy(_ context.Context, paymentIntentID string) (*subscription.PaidInvoice, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return read(g.ReadErr, g.Invoices, paymentIntentID)
+}
+
+func (g *Gateway) CreatePortal(_ context.Context, input subscription.PortalInput) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.LastPortal = input
+	return "https://billing.stripe.test/" + string(input.Action), nil
 }
 
 func read[T any](readErr error, stored map[string]T, id string) (*T, error) {

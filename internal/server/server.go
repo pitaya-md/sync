@@ -53,6 +53,7 @@ type Infra struct {
 	Bus    bus.Bus
 	PGBus  *postgres.SignalBus
 	Mailer Mailer
+	Stripe subscription.Gateway
 }
 
 type Server struct {
@@ -301,9 +302,13 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 	var subscriptionService *subscription.Service
 	var subscriptionHandler *subscription.Handler
 	if features.Subscription {
+		gateway := infra.Stripe
+		if gateway == nil {
+			gateway = subscription.NewClient(cfg.Subscription.StripeSecretKey, cfg.Subscription.StripePriceID)
+		}
 		subscriptionService = subscription.NewService(subscription.Deps{
 			Subscriptions: repos.Subscriptions,
-			Gateway:       subscription.NewClient(cfg.Subscription.StripeSecretKey, cfg.Subscription.StripePriceID),
+			Gateway:       gateway,
 			Users:         repos.Users,
 			PlanProduct:   cfg.Subscription.StripePriceID,
 			SiteURL:       domain.SiteURL(cfg.Server.SiteURL),

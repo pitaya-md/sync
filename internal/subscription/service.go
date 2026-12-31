@@ -77,6 +77,8 @@ type SubscriptionWebhookInput struct {
 	ExternalCheckoutID     string
 	ExternalID             string
 	ExternalCustomerID     string
+	PaidBackIntentID       string
+	CardChanged            bool
 	OccurredAt             time.Time
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/pitaya-md/sync/internal/domain"
 	"github.com/pitaya-md/sync/internal/platform/config"
 	"github.com/pitaya-md/sync/internal/server"
+	"github.com/pitaya-md/sync/internal/subscription"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,6 +29,11 @@ type stackClient struct {
 
 func newProtectedStack(t *testing.T, env map[string]string) *stackClient {
 	t.Helper()
+	return newStackWithStripe(t, env, nil)
+}
+
+func newStackWithStripe(t *testing.T, env map[string]string, gateway subscription.Gateway) *stackClient {
+	t.Helper()
 	t.Setenv("PITAYA_USE_FAKE_REPOS", "true")
 	t.Setenv("PITAYA_AUTH_ACCESS_TOKEN_SECRET", "protection-test-secret-with-32-characters")
 	for key, value := range env {
@@ -40,6 +46,7 @@ func newProtectedStack(t *testing.T, env map[string]string) *stackClient {
 	infra, closeInfra, err := server.NewInfra(ctx, cfg)
 	require.NoError(t, err)
 	t.Cleanup(closeInfra)
+	infra.Stripe = gateway
 	stack := &stackClient{t: t, users: infra.Repos.Users}
 	if infra.Mailer != nil {
 		stack.mails = &sentMails{}

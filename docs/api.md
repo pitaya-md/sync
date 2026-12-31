@@ -583,6 +583,7 @@ the page of the server.
 | `DELETE /account/web/sessions/{sessionID}` | Sign out a browser |
 | `GET /account/web/devices`, `PATCH`, `DELETE /account/web/devices/{deviceID}` | As `/devices/v1`. `is_current` marks the device that opened the page, which cannot be removed here |
 | `GET /account/web/usage` | As `/subscription/v1/usage` |
+| `GET /account/web/billing`, `POST /account/web/billing/refresh`, `/billing/checkout`, `/billing/portal` | The paid plan, see [Billing on the website](#billing-on-the-website) |
 
 The page sends the id of the account it shows in `X-Account-ID` on the routes from `/me` down. A change
 without it, or any request whose id is not that of the session, is `409 other_account` with the `email`
@@ -781,6 +782,42 @@ Requires authentication. Reports the caller's plan and current use.
 `storage_used_bytes` is the sum of `storage_used_bytes` on vaults the caller owns. Limits are the
 effective ceilings after any multi-tenant account caps.
 
+### Billing on the website
+
+These routes need the session of the account page and exist only with subscriptions on.
+
+`GET /account/web/billing` shows the plan with what Stripe says now. When Stripe does not answer, it shows
+the stored plan with `details_missing: true`. `POST /account/web/billing/refresh` reads the same from Stripe
+and stores it, so a person who returns from the payment does not wait for the webhook; without Stripe it is
+an error and the stored plan stays.
+
+```json
+{
+  "plan": "dragon",
+  "status": "active",
+  "can_subscribe": false,
+  "can_manage": true,
+  "payment_problem": false,
+  "amount": 200,
+  "currency": "usd",
+  "interval": "month",
+  "interval_count": 1,
+  "renews_at": "2026-07-01T00:00:00Z"
+}
+```
+
+`status` is the one of Stripe, or `none`. `amount` is in the smallest unit of the currency. `ends_at` replaces
+`renews_at` when the person cancelled and the paid time still runs. With `payment_problem` the payment failed:
+send the person to the portal, because checkout answers `409 already_subscribed` until that subscription ends.
+
+`POST /account/web/billing/checkout` is `POST /subscription/v1/checkout`.
+
+`POST /account/web/billing/portal` takes `{"action": "card", "return_url": "https://..."}` and returns
+`{"portal_url": "https://..."}`, a page of Stripe. `action` is `card`, `invoices` (also pays an open invoice) or
+`cancel`. The address must be on `PITAYA_SERVER_SITE_URL`. An account that never subscribed gets
+`402 subscription_required`. The customer portal needs a configuration in the Stripe Dashboard that allows
+card changes, the invoice history and cancellation at the end of the period.
+
 ### POST /webhooks/stripe
 
 Public endpoint called by Stripe. The server validates the `Stripe-Signature` header with the Stripe
@@ -792,8 +829,12 @@ Handled events:
 - `customer.subscription.created`
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
+- `customer.updated`: a new default card also pays the subscription
+- `charge.refunded`: a whole refund of the last invoice ends the subscription at once; part of it, or of an
+  older invoice, does not
+- `charge.dispute.created`: as a whole refund, except for inquiries (`warning_*`)
 
-The body only says which subscription changed. The server reads its current state from Stripe, so events
+The body only says what changed. The server reads its current state from Stripe, so events
 may arrive in any order. Duplicate webhook event IDs return `200` without a second effect. When Stripe
 does not answer, the stored plan stays and the response is `500`, so Stripe sends the event again.
 

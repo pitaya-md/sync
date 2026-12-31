@@ -9,8 +9,8 @@ import (
 
 func TestOpenAPIContract(t *testing.T) {
 	spec := apidocs.Generate(RegisterOpenAPI)
-	apidocstest.AssertMatches(t, spec, "CreateCheckoutRequest", createCheckoutRequest{})
-	apidocstest.AssertMatches(t, spec, "CreateCheckoutResponse", createCheckoutResponse{})
+	apidocstest.AssertMatches(t, spec, "CreateCheckoutRequest", CreateCheckoutRequest{})
+	apidocstest.AssertMatches(t, spec, "CreateCheckoutResponse", CreateCheckoutResponse{})
 	apidocstest.AssertMatches(t, spec, "StatusResponse", StatusResponse{})
 	apidocstest.AssertMatches(t, spec, "UsageResponse", UsageResponse{})
 }

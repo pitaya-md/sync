@@ -32,6 +32,8 @@ const (
 	stripeStatusTrialing          = "trialing"
 	stripeStatusPastDue           = "past_due"
 	stripeStatusUnpaid            = "unpaid"
+	stripeStatusPaused            = "paused"
+	stripeStatusIncomplete        = "incomplete"
 	stripeStatusCanceled          = "canceled"
 	stripeStatusIncompleteExpired = "incomplete_expired"
 )
@@ -45,6 +47,42 @@ type StripeSubscription struct {
 	PeriodStart time.Time
 	PeriodEnd   time.Time
 	EndedAt     time.Time
+
+	EndsAt          time.Time
+	Amount          int64
+	Currency        string
+	Interval        string
+	IntervalCount   int64
+	LatestInvoiceID string
+}
+
+func (s *StripeSubscription) PaymentProblem() bool {
+	switch s.Status {
+	case stripeStatusPastDue, stripeStatusUnpaid, stripeStatusIncomplete, stripeStatusPaused:
+		return true
+	default:
+		return false
+	}
+}
+
+type PortalAction string
+
+const (
+	PortalCard     PortalAction = "card"
+	PortalInvoices PortalAction = "invoices"
+	PortalCancel   PortalAction = "cancel"
+)
+
+type PortalInput struct {
+	CustomerID     string
+	SubscriptionID string
+	Action         PortalAction
+	ReturnURL      string
+}
+
+type PaidInvoice struct {
+	ID             string
+	SubscriptionID string
 }
 
 func (s *StripeSubscription) GrantsAccess() bool {
@@ -65,4 +103,8 @@ type Gateway interface {
 	CreateSubscriptionCheckout(ctx context.Context, input CheckoutInput) (*Checkout, error)
 	GetCheckout(ctx context.Context, id string) (*Checkout, error)
 	GetSubscription(ctx context.Context, id string) (*StripeSubscription, error)
+	CancelSubscription(ctx context.Context, id string) error
+	UseCustomerCard(ctx context.Context, customerID, subscriptionID string) error
+	InvoicePaidBy(ctx context.Context, paymentIntentID string) (*PaidInvoice, error)
+	CreatePortal(ctx context.Context, input PortalInput) (url string, err error)
 }

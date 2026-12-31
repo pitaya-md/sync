@@ -392,3 +392,20 @@ func TestGetStatus_NotFound(t *testing.T) {
 	_, err := s.uc.GetStatus(context.Background(), uuid.New())
 	assert.ErrorIs(t, err, domain.ErrNotFound)
 }
+
+func TestBillingShowsTheStoredPlanWhenStripeDoesNotAnswer(t *testing.T) {
+	s := newSubscriptionTestSetup()
+	user, sub := s.startCheckout(t)
+	s.stripe.Pay(sub.ExternalCheckoutID, inStripe("sub_1", "active"))
+	_, err := s.uc.RefreshBilling(context.Background(), user.ID)
+	require.NoError(t, err)
+
+	s.stripe.ReadErr = errors.New("stripe is down")
+	billing, err := s.uc.Billing(context.Background(), user.ID)
+	require.NoError(t, err)
+	assert.Nil(t, billing.Stripe)
+	assert.True(t, billing.Stored.IsActive())
+	_, err = s.uc.RefreshBilling(context.Background(), user.ID)
+	assert.Error(t, err)
+	assert.True(t, s.stored(t, user.ID).IsActive())
+}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/pitaya-md/sync/internal/apidocs/apidocstest"
+	"github.com/pitaya-md/sync/internal/subscription"
 )
 
 func TestOpenAPIContract(t *testing.T) {
@@ -14,4 +15,7 @@ func TestOpenAPIContract(t *testing.T) {
 	apidocstest.AssertMatches(t, spec, "MemberDevice", memberDevice{})
 	apidocstest.AssertMatches(t, spec, "PresencePeer", presencePeer{})
 	apidocstest.AssertMatches(t, spec, "VaultOverviewResponse", vaultOverviewResponse{})
+	apidocstest.AssertMatches(t, spec, "BillingResponse", subscription.BillingResponse{})
+	apidocstest.AssertMatches(t, spec, "PortalRequest", subscription.PortalRequest{})
+	apidocstest.AssertMatches(t, spec, "PortalResponse", subscription.PortalResponse{})
 }
