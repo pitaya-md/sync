@@ -22,7 +22,6 @@ type SignInPageDeps struct {
 	PasswordReset bool
 	EmailCode     bool
 	Registration  RegistrationStatus
-	Identity      domain.IdentityRedirects
 }
 
 type SignInPage struct {
@@ -30,11 +29,10 @@ type SignInPage struct {
 	passwordReset bool
 	emailCode     bool
 	registration  RegistrationStatus
-	identity      domain.IdentityRedirects
 }
 
 func NewSignInPage(d SignInPageDeps) *SignInPage {
-	return &SignInPage{host: d.Host, passwordReset: d.PasswordReset, emailCode: d.EmailCode, registration: d.Registration, identity: d.Identity}
+	return &SignInPage{host: d.Host, passwordReset: d.PasswordReset, emailCode: d.EmailCode, registration: d.Registration}
 }
 
 func (p *SignInPage) Show(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +45,7 @@ func (p *SignInPage) Show(w http.ResponseWriter, r *http.Request) {
 	if requested := query.Get("lang"); pages.SupportedLocale(requested) {
 		locale = requested
 	}
-	if !p.validQuery(query) {
+	if !validSignInQuery(query) {
 		pages.InvalidSignIn(w, locale)
 		return
 	}
@@ -57,30 +55,17 @@ func (p *SignInPage) Show(w http.ResponseWriter, r *http.Request) {
 		pages.Error(w, r)
 		return
 	}
-	request := signInRequest(query)
 	pages.RenderSignIn(w, pages.SignIn{
 		Lang:          locale,
 		Host:          p.host,
 		DeviceName:    strings.TrimSpace(query.Get("device_name")),
-		Request:       request,
-		Website:       p.website(request.RedirectURI),
+		Request:       signInRequest(query),
 		Register:      query.Get("mode") == "register",
 		FirstAccount:  firstAccount,
 		Registration:  available,
 		PasswordReset: p.passwordReset,
 		EmailCode:     p.emailCode,
 	})
-}
-
-func (p *SignInPage) website(redirectURI string) string {
-	if !p.identity.Allows(redirectURI) {
-		return ""
-	}
-	address, err := url.Parse(redirectURI)
-	if err != nil {
-		return ""
-	}
-	return address.Host
 }
 
 func signInRequest(query url.Values) domain.SignInRequest {
@@ -92,14 +77,14 @@ func signInRequest(query url.Values) domain.SignInRequest {
 	}
 }
 
-func (p *SignInPage) validQuery(query url.Values) bool {
+func validSignInQuery(query url.Values) bool {
 	for _, values := range query {
 		if len(values) != 1 {
 			return false
 		}
 	}
 	mode, lang, device := query.Get("mode"), query.Get("lang"), query.Get("device_name")
-	return signInRequest(query).Valid(p.identity) &&
+	return signInRequest(query).Valid() &&
 		(mode == "" || mode == "sign_in" || mode == "register") &&
 		(lang == "" || pages.SupportedLocale(lang)) &&
 		utf8.ValidString(device) && utf8.RuneCountInString(device) <= maxDeviceNameLength &&

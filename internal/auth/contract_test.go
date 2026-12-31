@@ -20,8 +20,6 @@ func TestOpenAPIContract(t *testing.T) {
 	apidocstest.AssertMatches(t, spec, "AuthorizeRequest", authorizeRequest{})
 	apidocstest.AssertMatches(t, spec, "AuthorizeResponse", authorizeResponse{})
 	apidocstest.AssertMatches(t, spec, "ExchangeRequest", exchangeRequest{})
-	apidocstest.AssertMatches(t, spec, "IdentityRequest", identityRequest{})
-	apidocstest.AssertMatches(t, spec, "IdentityResponse", identityResponse{})
 	apidocstest.AssertMatches(t, spec, "RefreshRequest", refreshRequest{})
 	apidocstest.AssertMatches(t, spec, "RefreshResponse", refreshResponse{})
 	apidocstest.AssertMatches(t, spec, "LogoutRequest", logoutRequest{})
