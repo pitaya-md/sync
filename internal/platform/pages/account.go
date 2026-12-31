@@ -174,6 +174,7 @@ var accountMessages = map[string][]Message{
 type Account struct {
 	Lang           string
 	Host           string
+	ReturnTo       string
 	Avatars        bool
 	Verification   bool
 	PasswordReset  bool

@@ -3,7 +3,7 @@ import { setUpRegister } from "../register.js"
 import { setUpReset } from "../reset.js"
 
 const page = document.querySelector("[data-account]")
-const { locale, avatarMax } = page.dataset
+const { locale, avatarMax, returnTo } = page.dataset
 const imageTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"]
 const day = 24 * 60 * 60 * 1000
 let account = null
@@ -142,6 +142,11 @@ async function loadDevices(options) {
 async function loadHome() {
 	const previous = account?.id
 	const anyone = { account: undefined }
+	if (returnTo) {
+		await web("GET", "/session", anyone)
+		window.location.replace(returnTo)
+		return
+	}
 	const [me, nextKeys, usage] = await Promise.all([
 		web("GET", "/me", anyone),
 		web("GET", "/me/keys", anyone),

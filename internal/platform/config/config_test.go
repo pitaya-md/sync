@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -305,4 +306,16 @@ func TestLoadRejectsUnknownRegistrationMode(t *testing.T) {
 	require.Nil(t, cfg)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "auth registration mode")
+}
+
+func TestSiteURLMustBeASecureOrigin(t *testing.T) {
+	t.Setenv("PITAYA_USE_FAKE_REPOS", "true")
+	for address, valid := range map[string]bool{
+		"": true, "https://example.com": true, "https://example.com/": true, "http://localhost:4321": true,
+		"http://example.com": false, "https://example.com/blog": false, "https://a@example.com": false, "example.com": false, "*": false,
+	} {
+		t.Setenv("PITAYA_SERVER_SITE_URL", address)
+		_, err := Load()
+		assert.Equal(t, valid, err == nil, "%q: %v", address, err)
+	}
 }

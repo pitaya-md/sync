@@ -556,10 +556,15 @@ that is already signed in to the page shows that account. When registration is c
 
 ### /account/web
 
-Routes of the account page only. The session is an `HttpOnly`, `SameSite=Strict` cookie that lasts one
-hour and gives access to nothing else: every other route still needs `Authorization`. Requests from
-another origin get `403 cross_origin`, reads included, and a body that is not JSON gets
-`415 unsupported_media_type`.
+Routes of the account page, and some of them of one website. The session is an `HttpOnly`,
+`SameSite=Strict` cookie that lasts one hour and gives access to nothing else: every other route still
+needs `Authorization`. Requests from another origin get `403 cross_origin`, reads included, and a body
+that is not JSON gets `415 unsupported_media_type`.
+
+The website of `PITAYA_SERVER_SITE_URL` may read and end the session, and use `/me`, `/me/avatar`,
+`/me/email/verification`, `/devices` and `/usage`, with `credentials: "include"`. It gets
+`403 cross_origin` on what opens a session or touches the password, the email or the keys, which stays on
+the page of the server.
 
 | Route | Purpose |
 |-------|---------|
@@ -582,6 +587,10 @@ of the session, because all tabs share one cookie.
 
 `GET /account?lang=en|pt-BR` serves the page. Its HTML is the same for everyone and holds no personal
 data; the page asks for it afterwards.
+
+`GET /account?return_to=<address>` goes to that address once the person is signed in, also after a sign-up
+or a new password. The address must start with the `PITAYA_SERVER_SITE_URL` of the server and a `/`, and
+may have a query; any other is ignored.
 
 A wrong password in an email change, a password change, a new recovery key or `PUT /account/v1/me/keys` counts as a failed
 login of that email and address, so it can answer `429 too_many_attempts` with `Retry-After`.

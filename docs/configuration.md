@@ -224,6 +224,7 @@ the default comes from `PITAYA_DEPLOYMENT` or `PITAYA_PROTECTION` as listed abov
 | `PITAYA_SERVER_HOST` | `0.0.0.0` | Bind address |
 | `PITAYA_SERVER_PORT` | `8080` | Listen port; when unset, `PORT` is used if present |
 | `PITAYA_SERVER_PUBLIC_URL` | `http://localhost:<port>` | Public base URL for email and invite links (required in production) |
+| `PITAYA_SERVER_SITE_URL` | | Origin of a website, such as `https://example.com`, that shows the signed-in account and gets the person back after `/account?return_to=`. It must share the registrable domain of the server, or browsers do not send the cookie. Empty turns this off |
 | `PITAYA_SERVER_SHUTDOWN_TIMEOUT` | `15s` | Graceful shutdown timeout |
 | `PITAYA_SERVER_READ_TIMEOUT` | `15s` | HTTP read timeout |
 | `PITAYA_SERVER_READ_HEADER_TIMEOUT` | `5s` | HTTP header read timeout |

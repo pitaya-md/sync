@@ -2,7 +2,7 @@
 <script src="/assets/v1/account/account.js" type="module"></script>
 </head>
 <body>
-<main class="page" data-account data-locale="{{.Lang}}" data-avatar-max="{{.AvatarMaxBytes}}"{{if and .Registration .FirstAccount}} data-first-account{{end}}>
+<main class="page" data-account data-locale="{{.Lang}}" data-avatar-max="{{.AvatarMaxBytes}}"{{with .ReturnTo}} data-return-to="{{.}}"{{end}}{{if and .Registration .FirstAccount}} data-first-account{{end}}>
 
 <section class="screen" data-view="loading">
 <img class="fruit" src="/assets/v1/logo.svg" alt="">
