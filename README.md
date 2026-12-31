@@ -83,7 +83,7 @@ sync server through the HTTP URL, usually `http://localhost:8080`.
 
 ### Production self-hosting
 
-The reference deployment is a Render web service (Docker runtime) with Neon PostgreSQL, Cloudflare
+The reference deployment is a Render web service (the released image) with Neon PostgreSQL, Cloudflare
 R2 for encrypted snapshots and Resend for email. [`render.yaml`](render.yaml) is the Render
 Blueprint, [`.env.example`](.env.example) lists every value it needs, and
 [docs/self-hosting.md](docs/self-hosting.md) walks through the setup step by step.
@@ -195,6 +195,25 @@ PITAYA_MAIL_DRIVER=smtp PITAYA_MAIL_HOST=mailpit PITAYA_MAIL_PORT=1025 PITAYA_MA
 ```
 
 The replicas listen on `:8080` and `:8081`; captured emails are at `http://localhost:8025`.
+
+## Releasing
+
+Only a release publishes the image and updates production. Pull requests and `main` run the checks.
+
+1. Run the `Release` workflow from `main` with the version, such as `0.2.0`. Pushing the tag `v0.2.0`
+   of a commit on `main` does the same. The version must be newer than every other tag.
+2. The workflow runs the checks, publishes `ghcr.io/pitaya-md/sync`, and creates the tag and the GitHub
+   release, with notes from the titles of the pull requests.
+3. A stable version without migrations goes to production by itself. After one with migrations, back up
+   the database, then run the `Deploy` workflow with the version. Until then, do not release another
+   version, because it would carry those migrations to production.
+
+A test version, such as `0.2.0-rc.1`, never becomes `latest` and never goes to production by itself.
+
+`Deploy` also puts an earlier version back, when both have the same migrations. Otherwise, release a
+fix (see [Updating](docs/self-hosting.md#updating)). It calls the Render deploy hook in the secret
+`RENDER_DEPLOY_HOOK_URL`, for a service whose source is `ghcr.io/pitaya-md/sync:latest`. Any other
+deploy of that service, such as after a change of a variable, uses `latest` again.
 
 ## License
 

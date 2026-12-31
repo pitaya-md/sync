@@ -10,7 +10,7 @@ Every variable mentioned here is described in [configuration.md](configuration.m
 
 ## Render + Neon + R2 + Resend
 
-One Render web service (Docker runtime, `PITAYA_DEPLOYMENT=single`) runs the server, Neon hosts
+One Render web service (the released image, `PITAYA_DEPLOYMENT=single`) runs the server, Neon hosts
 PostgreSQL, Cloudflare R2 stores the encrypted snapshots and Resend delivers email.
 
 ### 1. Create R2 storage
@@ -82,9 +82,10 @@ explicitly before the first deploy, because they describe Pitaya Cloud:
 - `PITAYA_FEATURES=collab,avatars,guests,public_links,agents`; drop what you do not want.
 - `PITAYA_PROXY=render` and `PITAYA_PROTECTION=standard`.
 
-The service listens on port `10000` (`PITAYA_SERVER_PORT`), uses `/ready` as its health check and
-redeploys automatically once the commit's checks pass (`autoDeployTrigger: checksPass`).
-Migrations run on boot because the deployment mode is `single`.
+The service listens on port `10000` (`PITAYA_SERVER_PORT`) and uses `/ready` as its health check. It
+runs `ghcr.io/pitaya-md/sync:latest`, the newest stable version, but Render reads the tag only when it
+deploys: choose Manual Deploy to update. Migrations run on boot because the deployment mode is
+`single`, so read the release notes and back up the database first (see [Updating](#updating)).
 
 ### 5. Verify the client IP setting
 
@@ -145,8 +146,9 @@ The repository root `docker-compose.yml` stays the development stack.
 
 ## Generic Docker
 
-GitHub Actions publishes multi-arch images to `ghcr.io/pitaya-md/sync` from `main`, commit SHA
-tags (`sha-<commit>`) and version tags (`0.1.0`, `0.1`, `latest`). Deploy an explicit version.
+Every [release](https://github.com/pitaya-md/sync/releases) publishes an image for amd64 and arm64 to
+`ghcr.io/pitaya-md/sync`, with the tags `0.1.0`, `0.1` and `latest`. A test version, such as
+`0.2.0-rc.1`, only gets its own tag. Commits on `main` publish nothing. Deploy an explicit version.
 
 The image is distroless (`gcr.io/distroless/static-debian12:nonroot`): there is no shell and no
 built-in `HEALTHCHECK`. Configure probes in your orchestrator or load balancer instead:
@@ -257,6 +259,20 @@ Things to check:
   one `LISTEN` connection. Size `max_connections` on PostgreSQL accordingly, and use a direct
   connection rather than a transaction-mode pooler.
 - Concurrency and stream caps from `PITAYA_PROTECTION` are per replica.
+
+### Updating
+
+The release notes warn when a version changes the database, and name its migrations. When you skip
+versions, read the notes of each one.
+
+1. If the database changes, back it up.
+2. Deploy the new version. In `cluster` mode, run its `migrate up` first.
+3. Check `/ready`, and `version` in `/meta/v1/capabilities`.
+
+To go back to a version with the same migrations, deploy its number again. An earlier version does not
+start on a database that a later one changed (`no migration found for version`). In that case, wait for
+a version with the fix. Restoring the backup is the last resort, because it loses what was synced since.
+Do not run `migrate down` on a server in use: it can delete data.
 
 ### Backups
 

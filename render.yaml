@@ -1,12 +1,12 @@
 services:
   - type: web
     name: pitaya-sync
-    runtime: docker
+    runtime: image
+    image:
+      url: ghcr.io/pitaya-md/sync:latest
     plan: free
     region: ohio
-    dockerfilePath: ./Dockerfile
     healthCheckPath: /ready
-    autoDeployTrigger: checksPass
     envVars:
       - key: PITAYA_SERVER_ENV
         value: production
