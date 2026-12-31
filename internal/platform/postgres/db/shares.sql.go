@@ -143,6 +143,36 @@ func (q *Queries) DeleteShareByPath(ctx context.Context, arg DeleteShareByPathPa
 	return items, nil
 }
 
+const deleteSharesByCreator = `-- name: DeleteSharesByCreator :many
+DELETE FROM note_shares WHERE created_by = $1 RETURNING vault_id, blob_key, size_bytes
+`
+
+type DeleteSharesByCreatorRow struct {
+	VaultID   uuid.UUID
+	BlobKey   *string
+	SizeBytes int64
+}
+
+func (q *Queries) DeleteSharesByCreator(ctx context.Context, createdBy uuid.UUID) ([]DeleteSharesByCreatorRow, error) {
+	rows, err := q.db.Query(ctx, deleteSharesByCreator, createdBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeleteSharesByCreatorRow{}
+	for rows.Next() {
+		var i DeleteSharesByCreatorRow
+		if err := rows.Scan(&i.VaultID, &i.BlobKey, &i.SizeBytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getShare = `-- name: GetShare :one
 SELECT id, vault_id, file_path, created_by, wrapped_key, revision, blob_key, size_bytes, expires_at, created_at, updated_at FROM note_shares WHERE id = $1
 `

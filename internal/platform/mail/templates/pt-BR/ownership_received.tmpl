@@ -1,0 +1,10 @@
+{{define "subject"}}{{if eq .Kind "team"}}O time{{else}}O vault{{end}} "{{.Name}}" agora é seu{{end}}
+{{define "text"}}Olá {{.DisplayName}},
+
+{{.PreviousOwner}} excluiu a conta no Pitaya, e {{if eq .Kind "team"}}o time{{else}}o vault{{end}} "{{.Name}}" agora é seu.
+
+O espaço que ele ocupa passa a contar no seu plano. Você pode cuidar dos membros ou apagá-lo no Pitaya.{{end}}
+{{define "preheader"}}{{.PreviousOwner}} excluiu a conta.{{end}}
+{{define "heading"}}Você tem um novo {{if eq .Kind "team"}}time{{else}}vault{{end}}{{end}}
+{{define "body"}}<p style="margin:0">Olá {{.DisplayName}}, <strong>{{.PreviousOwner}}</strong> excluiu a conta no Pitaya, e {{if eq .Kind "team"}}o time{{else}}o vault{{end}} <strong>{{.Name}}</strong> agora é seu.</p>{{end}}
+{{define "note"}}O espaço que ele ocupa passa a contar no seu plano. Você pode cuidar dos membros ou apagá-lo no Pitaya.{{end}}

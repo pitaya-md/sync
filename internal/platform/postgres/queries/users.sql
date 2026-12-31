@@ -2,7 +2,7 @@
 INSERT INTO users (id, email, password_hash, display_name, public_key, email_verified_at, avatar_key, locale, is_instance_admin,
     kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key, created_at, updated_at)
 VALUES (@id, @email, @password_hash, @display_name, @public_key, @email_verified_at, @avatar_key, @locale,
-        NOT EXISTS (SELECT 1 FROM users), @kdf_version, @kdf_salt, @encrypted_private_key, @recovery_wrapped_private_key,
+        NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL), @kdf_version, @kdf_salt, @encrypted_private_key, @recovery_wrapped_private_key,
         @created_at, @updated_at)
 RETURNING is_instance_admin;
 
@@ -10,28 +10,28 @@ RETURNING is_instance_admin;
 SELECT pg_advisory_xact_lock(hashtext('pitaya.registrations'));
 
 -- name: GetUserByID :one
-SELECT * FROM users WHERE id = $1;
+SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: LockUser :one
-SELECT id FROM users WHERE id = $1 FOR UPDATE;
+SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
 
 -- name: GetUserByEmail :one
-SELECT * FROM users WHERE lower(email) = lower(@email::text);
+SELECT * FROM users WHERE lower(email) = lower(@email::text) AND deleted_at IS NULL;
 
 -- name: ListUsersByIDs :many
 SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
 
 -- name: CountUsers :one
-SELECT count(*) FROM users;
+SELECT count(*) FROM users WHERE deleted_at IS NULL;
 
 -- name: UpdateUserPublicKey :execrows
 UPDATE users SET public_key = @public_key, updated_at = now() WHERE id = @id;
 
 -- name: HasUsers :one
-SELECT EXISTS (SELECT 1 FROM users);
+SELECT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL);
 
 -- name: GetUserForEdit :one
-SELECT * FROM users WHERE id = $1 FOR NO KEY UPDATE;
+SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: SaveLockedUser :one
 UPDATE users SET email = @email, password_hash = @password_hash, display_name = @display_name,

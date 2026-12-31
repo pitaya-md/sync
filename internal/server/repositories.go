@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pitaya-md/sync/internal/agent"
+	"github.com/pitaya-md/sync/internal/deletion"
 	"github.com/pitaya-md/sync/internal/platform/fake"
 	"github.com/pitaya-md/sync/internal/platform/postgres"
 	"github.com/pitaya-md/sync/internal/profile"
@@ -10,6 +11,7 @@ import (
 
 type Repositories struct {
 	Users         UserRepository
+	Accounts      deletion.AccountRepository
 	Devices       DeviceRepository
 	RefreshTokens RefreshTokenRepository
 	UserTokens    UserTokenRepository
@@ -65,16 +67,19 @@ func FakeRepositories() Repositories {
 	templates.ResolveListingsWith(users, vaults)
 
 	events := fake.NewSyncEventRepository()
+	sessions := fake.NewAccountSessionRepository(users, devices, refreshTokens)
+	profiles := fake.NewProfileRepository(users)
 
 	return Repositories{
 		Users:         users,
+		Accounts:      fake.NewErasureRepository(users, sessions, refreshTokens, profiles, keys),
 		Devices:       devices,
 		RefreshTokens: refreshTokens,
 		UserTokens:    fake.NewUserTokenRepository(),
 		AuthCodes:     fake.NewAuthCodeRepository(users),
 		SignUpCodes:   fake.NewRegistrationCodeRepository(),
-		AccountPages:  fake.NewAccountSessionRepository(users, devices, refreshTokens),
-		Profiles:      fake.NewProfileRepository(users),
+		AccountPages:  sessions,
+		Profiles:      profiles,
 		Vaults:        vaults,
 		Members:       members,
 		Access:        members,
@@ -103,6 +108,7 @@ func FakeRepositories() Repositories {
 func PostgresRepositories(pool *pgxpool.Pool, blobs BlobStorage) Repositories {
 	return Repositories{
 		Users:         postgres.NewUserRepository(pool),
+		Accounts:      postgres.NewErasureRepository(pool),
 		Devices:       postgres.NewDeviceRepository(pool),
 		RefreshTokens: postgres.NewRefreshTokenRepository(pool),
 		UserTokens:    postgres.NewUserTokenRepository(pool),

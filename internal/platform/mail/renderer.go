@@ -45,6 +45,8 @@ var templateNames = []string{
 	domain.EmailTemplateTeamInviteDeclined,
 	domain.EmailTemplateRegistrationCode,
 	domain.EmailTemplateAccountExists,
+	domain.EmailTemplateAccountDeleted,
+	domain.EmailTemplateOwnershipReceived,
 }
 
 func NewRenderer() (*Renderer, error) {

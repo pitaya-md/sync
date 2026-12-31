@@ -37,6 +37,10 @@ func (api *fakeStripeAPI) CreateCheckoutSession(_ context.Context, params *strip
 	return api.session, nil
 }
 
+func (api *fakeStripeAPI) ExpireCheckoutSession(context.Context, string) error {
+	return nil
+}
+
 func (api *fakeStripeAPI) GetCheckoutSession(context.Context, string) (*stripe.CheckoutSession, error) {
 	return api.session, api.err
 }

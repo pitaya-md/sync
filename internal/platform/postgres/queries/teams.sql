@@ -24,9 +24,10 @@ JOIN teams t ON t.id = m.team_id
 WHERE m.user_id = $1
 ORDER BY m.created_at;
 
--- name: AddTeamMember :exec
+-- name: AddTeamMember :execrows
 INSERT INTO team_members (team_id, user_id, role, created_at)
-VALUES (@team_id, @user_id, @role, @created_at);
+SELECT @team_id, u.id, @role, @created_at FROM users u WHERE u.id = @user_id AND u.deleted_at IS NULL
+FOR KEY SHARE;
 
 -- name: GetTeamMember :one
 SELECT * FROM team_members WHERE team_id = @team_id AND user_id = @user_id;
@@ -95,3 +96,9 @@ JOIN team_invites i ON i.id = iv.invite_id
 JOIN vaults v ON v.id = iv.vault_id AND v.team_id = i.team_id
 WHERE iv.invite_id = ANY(@invite_ids::uuid[])
 ORDER BY v.name, v.id;
+
+-- name: LockTeam :one
+SELECT * FROM teams WHERE id = $1 FOR UPDATE;
+
+-- name: TransferTeamOwner :execrows
+UPDATE teams SET owner_id = @owner_id, updated_at = now() WHERE id = @id;

@@ -21,6 +21,7 @@ import (
 	"github.com/pitaya-md/sync/internal/accountpage"
 	"github.com/pitaya-md/sync/internal/agent"
 	"github.com/pitaya-md/sync/internal/auth"
+	"github.com/pitaya-md/sync/internal/deletion"
 	"github.com/pitaya-md/sync/internal/device"
 	"github.com/pitaya-md/sync/internal/devops"
 	"github.com/pitaya-md/sync/internal/domain"
@@ -320,6 +321,20 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 		subscriptionHandler = subscription.NewHandler(subscriptionService, subscription.WebhookSecurity{StripeWebhookSecret: cfg.Subscription.StripeWebhookSecret}, entitlementChecker, plans, newUsageReader(plans, repos.Vaults, repos.Teams, repos.Devices, cfg.Tenancy.MaxVaultsPerUser, cfg.Tenancy.MaxDevicesPerUser))
 	}
 
+	deletionDeps := deletion.Deps{
+		Accounts: repos.Accounts, Users: repos.Users, Vaults: repos.Vaults, Members: repos.Members, Keys: repos.Keys, Access: repos.Access,
+		Teams: repos.Teams, Snapshots: repos.Snapshots, Shares: repos.Shares, Blobs: repos.BlobQueue, Tx: repos.Tx,
+		Bus: infra.Bus, Authz: authorizer, Revoker: revoked,
+		VerifyPassword: accounts.VerifyPassword, RemoveShares: shares.RemoveByCreator, RevokeAgents: agentService.RevokeForUser,
+	}
+	if outbox != nil {
+		deletionDeps.Outbox = outbox
+	}
+	if subscriptionService != nil {
+		deletionDeps.CloseBilling = subscriptionService.CloseAccount
+		deletionDeps.HasPlan = subscriptionService.HasPlan
+	}
+
 	var collab *realtime.CollabHandler
 	var presence CollabPresenceRepository
 	if features.Collab {
@@ -367,6 +382,7 @@ func New(ctx context.Context, cfg *config.Config, infra Infra) *Server {
 				ReturnURL: cfg.Server.SiteURL + "/account/github",
 			}),
 		}), features.Avatars),
+		deletion:     deletion.NewHandler(deletion.NewService(deletionDeps)),
 		device:       device.NewHandler(devices),
 		vault:        vault.NewHandler(vaults),
 		member:       vault.NewMemberHandler(members),

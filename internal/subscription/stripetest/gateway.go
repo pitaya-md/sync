@@ -2,6 +2,7 @@ package stripetest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -17,6 +18,7 @@ type Gateway struct {
 
 	CheckoutErr  error
 	ReadErr      error
+	CancelErr    error
 	LastCheckout subscription.CheckoutInput
 	LastPortal   subscription.PortalInput
 	CardUpdates  []string
@@ -57,6 +59,18 @@ func (g *Gateway) GetCheckout(_ context.Context, id string) (*subscription.Check
 	return read(g.ReadErr, g.checkouts, id)
 }
 
+func (g *Gateway) ExpireCheckout(_ context.Context, id string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	found, ok := g.checkouts[id]
+	if !ok || !found.Open {
+		return errors.New("the checkout is not open")
+	}
+	found.Open = false
+	g.checkouts[id] = found
+	return nil
+}
+
 func (g *Gateway) GetSubscription(_ context.Context, id string) (*subscription.StripeSubscription, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -66,6 +80,9 @@ func (g *Gateway) GetSubscription(_ context.Context, id string) (*subscription.S
 func (g *Gateway) CancelSubscription(_ context.Context, id string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.CancelErr != nil {
+		return g.CancelErr
+	}
 	found, ok := g.subscriptions[id]
 	if !ok {
 		return domain.ErrNotFound

@@ -120,6 +120,19 @@ func (r *ShareRepository) DeleteByPath(_ context.Context, vaultID uuid.UUID, fil
 	return removed, nil
 }
 
+func (r *ShareRepository) DeleteByCreator(_ context.Context, userID uuid.UUID) ([]domain.RemovedShare, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var removed []domain.RemovedShare
+	for id, share := range r.shares {
+		if share.CreatedBy == userID {
+			removed = append(removed, domain.RemovedShare{VaultID: share.VaultID, BlobKey: share.BlobKey, SizeBytes: share.SizeBytes})
+			delete(r.shares, id)
+		}
+	}
+	return removed, nil
+}
+
 func (r *ShareRepository) Move(_ context.Context, vaultID uuid.UUID, oldPath, newPath string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

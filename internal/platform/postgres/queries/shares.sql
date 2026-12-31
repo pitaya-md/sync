@@ -45,3 +45,6 @@ DELETE FROM note_shares WHERE id IN (
     FOR UPDATE SKIP LOCKED
 )
 RETURNING vault_id, blob_key, size_bytes;
+
+-- name: DeleteSharesByCreator :many
+DELETE FROM note_shares WHERE created_by = $1 RETURNING vault_id, blob_key, size_bytes;

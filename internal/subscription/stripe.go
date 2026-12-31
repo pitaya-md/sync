@@ -21,6 +21,7 @@ type stripeAPI interface {
 	CreateCustomer(ctx context.Context, params *stripe.CustomerCreateParams) (*stripe.Customer, error)
 	CreateCheckoutSession(ctx context.Context, params *stripe.CheckoutSessionCreateParams) (*stripe.CheckoutSession, error)
 	GetCheckoutSession(ctx context.Context, id string) (*stripe.CheckoutSession, error)
+	ExpireCheckoutSession(ctx context.Context, id string) error
 	GetSubscription(ctx context.Context, id string) (*stripe.Subscription, error)
 	UpdateSubscription(ctx context.Context, id string, params *stripe.SubscriptionUpdateParams) error
 	CancelSubscription(ctx context.Context, id string) error
@@ -43,6 +44,11 @@ func (api sdkAPI) CreateCheckoutSession(ctx context.Context, params *stripe.Chec
 
 func (api sdkAPI) GetCheckoutSession(ctx context.Context, id string) (*stripe.CheckoutSession, error) {
 	return api.client.V1CheckoutSessions.Retrieve(ctx, id, nil)
+}
+
+func (api sdkAPI) ExpireCheckoutSession(ctx context.Context, id string) error {
+	_, err := api.client.V1CheckoutSessions.Expire(ctx, id, nil)
+	return err
 }
 
 func (api sdkAPI) GetSubscription(ctx context.Context, id string) (*stripe.Subscription, error) {
@@ -176,6 +182,13 @@ func (c *Client) GetCheckout(ctx context.Context, id string) (*Checkout, error) 
 		Open:           session.Status == stripe.CheckoutSessionStatusOpen && session.URL != "",
 		SubscriptionID: stripeSubscriptionID(session.Subscription),
 	}, nil
+}
+
+func (c *Client) ExpireCheckout(ctx context.Context, id string) error {
+	if err := c.api.ExpireCheckoutSession(ctx, id); err != nil {
+		return fmt.Errorf("expire stripe checkout session: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) GetSubscription(ctx context.Context, id string) (*StripeSubscription, error) {

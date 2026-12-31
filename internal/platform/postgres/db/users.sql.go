@@ -41,7 +41,7 @@ func (q *Queries) ConsumeUserToken(ctx context.Context, arg ConsumeUserTokenPara
 }
 
 const countUsers = `-- name: CountUsers :one
-SELECT count(*) FROM users
+SELECT count(*) FROM users WHERE deleted_at IS NULL
 `
 
 func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
@@ -55,7 +55,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, display_name, public_key, email_verified_at, avatar_key, locale, is_instance_admin,
     kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        NOT EXISTS (SELECT 1 FROM users), $9, $10, $11, $12,
+        NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL), $9, $10, $11, $12,
         $13, $14)
 RETURNING is_instance_admin
 `
@@ -181,7 +181,7 @@ func (q *Queries) GetActiveUserToken(ctx context.Context, arg GetActiveUserToken
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key FROM users WHERE lower(email) = lower($1::text)
+SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key, deleted_at FROM users WHERE lower(email) = lower($1::text) AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -203,12 +203,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.KdfSalt,
 		&i.EncryptedPrivateKey,
 		&i.RecoveryWrappedPrivateKey,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key FROM users WHERE id = $1
+SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key, deleted_at FROM users WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -230,12 +231,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.KdfSalt,
 		&i.EncryptedPrivateKey,
 		&i.RecoveryWrappedPrivateKey,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getUserForEdit = `-- name: GetUserForEdit :one
-SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key FROM users WHERE id = $1 FOR NO KEY UPDATE
+SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key, deleted_at FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE
 `
 
 func (q *Queries) GetUserForEdit(ctx context.Context, id uuid.UUID) (User, error) {
@@ -257,12 +259,13 @@ func (q *Queries) GetUserForEdit(ctx context.Context, id uuid.UUID) (User, error
 		&i.KdfSalt,
 		&i.EncryptedPrivateKey,
 		&i.RecoveryWrappedPrivateKey,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const hasUsers = `-- name: HasUsers :one
-SELECT EXISTS (SELECT 1 FROM users)
+SELECT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL)
 `
 
 func (q *Queries) HasUsers(ctx context.Context) (bool, error) {
@@ -282,7 +285,7 @@ func (q *Queries) IncrementUserTokenAttempts(ctx context.Context, id uuid.UUID) 
 }
 
 const listUsersByIDs = `-- name: ListUsersByIDs :many
-SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key FROM users WHERE id = ANY($1::uuid[])
+SELECT id, email, password_hash, display_name, public_key, created_at, updated_at, email_verified_at, avatar_key, locale, is_instance_admin, kdf_version, kdf_salt, encrypted_private_key, recovery_wrapped_private_key, deleted_at FROM users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error) {
@@ -310,6 +313,7 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, 
 			&i.KdfSalt,
 			&i.EncryptedPrivateKey,
 			&i.RecoveryWrappedPrivateKey,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -359,7 +363,7 @@ func (q *Queries) LockRegistrations(ctx context.Context) error {
 }
 
 const lockUser = `-- name: LockUser :one
-SELECT id FROM users WHERE id = $1 FOR UPDATE
+SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {

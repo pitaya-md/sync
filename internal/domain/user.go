@@ -24,7 +24,10 @@ type User struct {
 	UpdatedAt                 time.Time
 }
 
-const AvatarKeyPrefix = "avatars/"
+const (
+	AvatarKeyPrefix    = "avatars/"
+	DeletedAccountName = "Deleted account"
+)
 
 func (u *User) AvatarURL() string {
 	if u.AvatarKey == "" {

@@ -12,6 +12,7 @@ import (
 	"github.com/pitaya-md/sync/internal/agent"
 	"github.com/pitaya-md/sync/internal/apidocs"
 	"github.com/pitaya-md/sync/internal/auth"
+	"github.com/pitaya-md/sync/internal/deletion"
 	"github.com/pitaya-md/sync/internal/device"
 	"github.com/pitaya-md/sync/internal/file"
 	"github.com/pitaya-md/sync/internal/platform/config"
@@ -33,6 +34,7 @@ type routes struct {
 	account       *account.Handler
 	accountPage   *accountpage.Handler
 	profile       *profile.Handler
+	deletion      *deletion.Handler
 	device        *device.Handler
 	vault         *vault.Handler
 	member        *vault.MemberHandler
@@ -158,6 +160,8 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 			r.With(sensitive, accountpage.JSONOnly).Put("/me/password", h.account.ChangePassword)
 			r.With(h.accountPage.RequireRecentSession).Get("/me/keys", h.account.GetKeys)
 			r.With(sensitive, accountpage.JSONOnly).Put("/me/recovery", h.account.ReplaceRecoveryKey)
+			r.Get("/me/deletion", h.deletion.Preview)
+			r.With(sensitive, accountpage.JSONOnly).Post("/me/deletion", h.deletion.Delete)
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(withSite)

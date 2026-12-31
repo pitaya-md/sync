@@ -48,6 +48,7 @@ sync/
     realtime/                  # SSE broker + handler; collab: collab_http.go (connect), collab_session.go,
                                # collab_cluster.go (cross-instance relay), collab_presence_http.go,
                                # collab_ticket_http.go, collab_frames.go; room broker, tickets
+    deletion/                  # Account deletion: plan (what goes, what needs a new owner), decisions, one transaction
     profile/                   # GitHub connection and public profile (optional, needs a GitHub App)
     share/                     # E2E public note links: service, HTTP, /s/{id} viewer (embedded assets)
     subscription/              # Optional Stripe billing, Free/Dragon plans, usage
@@ -309,6 +310,13 @@ In `cluster` mode:
 
 ## Accounts and Email
 
+- Account deletion (`deletion/`, `/account/web/me/deletion`) is one transaction. Stripe comes last in it, inside
+  `subscription.Service.CloseAccount`, so an answer that does not come rolls everything back. Blobs go through
+  `blob_deletions`. The `users` row stays blank, with `deleted_at`, because history points to it; queries that look
+  for an account skip it. Inside, never call a service that opens its own transaction. A new column that points to a
+  person, or holds personal data, joins `queries/erasure.sql`: `TestDeletingAnAccount` looks at every table.
+  Whatever gives a person a vault or a team skips deleted accounts and locks the row (`AddMember`, `AddTeamMember`).
+  Only `SameOrigin` reaches these routes
 - `/account/v1/me` profile (name, locale), password change (revokes other devices; kdf 1 accounts
   send the new salt, plus the re-wrapped private key when identity is stored), email change (confirmation sent to the new address,
   notice to the old one), email verification, forgot/reset password, avatar (re-encoded to a 256px

@@ -52,5 +52,8 @@ var (
 	ErrGitHubInUse          = errors.New("github account connected to another account")
 	ErrGitHubConnected      = errors.New("another github account is connected")
 	ErrGitHubRequired       = errors.New("github account required")
+	ErrOwnershipPending     = errors.New("shared vaults or teams need a new owner")
+	ErrInstanceAdmin        = errors.New("the account manages this server")
+	ErrBillingUnavailable   = errors.New("billing unavailable")
 	ErrCommitUncertain      = errors.New("transaction commit outcome unknown")
 )

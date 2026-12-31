@@ -63,8 +63,10 @@ WHERE m.vault_id = @vault_id AND m.user_id = @user_id;
 -- name: LockVault :exec
 SELECT 1 FROM vaults WHERE id = $1 FOR NO KEY UPDATE;
 
--- name: AddMember :exec
-INSERT INTO vault_members (vault_id, user_id, role, joined_at) VALUES (@vault_id, @user_id, @role, @joined_at);
+-- name: AddMember :execrows
+INSERT INTO vault_members (vault_id, user_id, role, joined_at)
+SELECT @vault_id, u.id, @role, @joined_at FROM users u WHERE u.id = @user_id AND u.deleted_at IS NULL
+FOR KEY SHARE;
 
 -- name: GetMember :one
 SELECT * FROM vault_members WHERE vault_id = @vault_id AND user_id = @user_id;

@@ -258,6 +258,14 @@ func (s *Service) RemoveForPath(ctx context.Context, vaultID uuid.UUID, filePath
 	return s.release(ctx, removed)
 }
 
+func (s *Service) RemoveByCreator(ctx context.Context, userID uuid.UUID) error {
+	removed, err := s.shares.DeleteByCreator(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return s.release(ctx, removed)
+}
+
 func (s *Service) MovePath(ctx context.Context, vaultID uuid.UUID, oldPath, newPath string) error {
 	return s.shares.Move(ctx, vaultID, oldPath, newPath)
 }

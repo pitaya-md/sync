@@ -587,6 +587,7 @@ the page of the server.
 | `DELETE /account/web/github` | Disconnect GitHub. Deletes the public profile too |
 | `GET /account/web/profile` | `{enabled, bio, site, github: {id, login, connected_at} \| null}` |
 | `PUT /account/web/profile` | `{enabled, bio, site}` → the profile. `bio` has up to 160 characters on one line, `site` is an `https` address or empty. `409 github_required` without GitHub |
+| `GET`, `POST /account/web/me/deletion` | See [Deleting an account](#deleting-an-account). Refused to the website |
 | `GET /account/web/devices`, `PATCH`, `DELETE /account/web/devices/{deviceID}` | As `/devices/v1`. `is_current` marks the device that opened the page, which cannot be removed here |
 | `GET /account/web/usage` | As `/subscription/v1/usage` |
 | `GET /account/web/billing`, `POST /account/web/billing/refresh`, `/billing/checkout`, `/billing/portal` | The paid plan, see [Billing on the website](#billing-on-the-website) |
@@ -607,6 +608,52 @@ login of that email and address, so it can answer `429 too_many_attempts` with `
 
 Changing or resetting the password and signing out of every device end all page sessions and pending
 codes of the account. Signing out or removing one device ends those that it opened.
+
+### Deleting an account
+
+`GET /account/web/me/deletion` shows what the deletion does:
+
+```json
+{
+  "shared_vaults": [{"id": "uuid", "name": "Work", "people": 2, "new_owners": [{"user_id": "uuid", "display_name": "Ana", "email": "ana@example.com"}]}],
+  "shared_teams": [],
+  "deleted_vaults": ["Diary"],
+  "deleted_teams": [],
+  "passed_vaults": ["Plans"],
+  "has_plan": true,
+  "instance_admin": false
+}
+```
+
+`people` leaves out the owner. The new owner of a vault is a member who is not a guest and, in a private
+vault, already has its key; the list is empty when nobody fits. `passed_vaults` belong to the team of
+another person and go to the owner of that team.
+
+`POST /account/web/me/deletion` deletes the account at once, without a way back. Each shared vault and
+team needs one decision, a new owner or `delete`:
+
+```json
+{
+  "password": "auth key, as in login",
+  "vaults": [{"id": "uuid", "new_owner": "uuid"}],
+  "teams": [{"id": "uuid", "delete": true}]
+}
+```
+
+`204` when the account is gone. Any error leaves everything as it was, so the same request can be sent again.
+
+| Status | Code | Condition |
+|--------|------|-----------|
+| 400 | `invalid_input` | A decision with both or neither of `new_owner` and `delete` |
+| 401 | `invalid_credentials` | Wrong password. Counts for the login lockout |
+| 409 | `ownership_pending` | The decisions do not match the shared vaults and teams of this moment; read the preview again |
+| 409 | `instance_admin` | The administrator of the server cannot leave while there are other accounts |
+| 503 | `billing_unavailable` | Stripe did not confirm the end of the plan |
+
+The open checkout and the subscription end in Stripe, without a refund. Stripe keeps its record of the
+customer and of the payments. Published notes that the person made in the vaults of others are revoked.
+What the person wrote in the vaults of others stays, under the name `Deleted account`. The email is free
+for a new account.
 
 ### GET /profiles/v1/{login}
 

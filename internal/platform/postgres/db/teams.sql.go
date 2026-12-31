@@ -41,26 +41,30 @@ func (q *Queries) AddTeamInviteVaults(ctx context.Context, arg AddTeamInviteVaul
 	return err
 }
 
-const addTeamMember = `-- name: AddTeamMember :exec
+const addTeamMember = `-- name: AddTeamMember :execrows
 INSERT INTO team_members (team_id, user_id, role, created_at)
-VALUES ($1, $2, $3, $4)
+SELECT $1, u.id, $2, $3 FROM users u WHERE u.id = $4 AND u.deleted_at IS NULL
+FOR KEY SHARE
 `
 
 type AddTeamMemberParams struct {
 	TeamID    uuid.UUID
-	UserID    uuid.UUID
 	Role      domain.TeamRole
 	CreatedAt time.Time
+	UserID    uuid.UUID
 }
 
-func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) error {
-	_, err := q.db.Exec(ctx, addTeamMember,
+func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addTeamMember,
 		arg.TeamID,
-		arg.UserID,
 		arg.Role,
 		arg.CreatedAt,
+		arg.UserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createTeam = `-- name: CreateTeam :exec
@@ -469,6 +473,25 @@ func (q *Queries) ListTeamsForUser(ctx context.Context, userID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const lockTeam = `-- name: LockTeam :one
+SELECT id, name, owner_id, created_at, updated_at, image_key, image_bytes FROM teams WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockTeam(ctx context.Context, id uuid.UUID) (Team, error) {
+	row := q.db.QueryRow(ctx, lockTeam, id)
+	var i Team
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.OwnerID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ImageKey,
+		&i.ImageBytes,
+	)
+	return i, err
+}
+
 const pendingTeamInviteExists = `-- name: PendingTeamInviteExists :one
 SELECT EXISTS (
     SELECT 1 FROM team_invites
@@ -531,6 +554,23 @@ func (q *Queries) SumOwnedTeamImageBytes(ctx context.Context, ownerID uuid.UUID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const transferTeamOwner = `-- name: TransferTeamOwner :execrows
+UPDATE teams SET owner_id = $1, updated_at = now() WHERE id = $2
+`
+
+type TransferTeamOwnerParams struct {
+	OwnerID uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) TransferTeamOwner(ctx context.Context, arg TransferTeamOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, transferTeamOwner, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateTeam = `-- name: UpdateTeam :execrows
