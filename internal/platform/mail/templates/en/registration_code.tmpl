@@ -1,0 +1,15 @@
+{{define "subject"}}{{.Code}} is your Pitaya code{{end}}
+{{define "text"}}To create your Pitaya account, type this code on the page where you started:
+
+{{.Code}}
+
+The code works for 15 minutes. Don't send it to anyone.
+
+If you did not ask for this, ignore this email. No account is created without the code.
+{{end}}
+{{define "preheader"}}The code works for 15 minutes.{{end}}
+{{define "heading"}}Confirm your email{{end}}
+{{define "body"}}<p style="margin:0">To create your Pitaya account, type this code on the page where you started. It works for 15 minutes. Don't send it to anyone.</p>{{end}}
+{{define "details"}}<p class="text" style="margin:20px 0 0;color:#24221f;font-size:26px;line-height:1.3;font-weight:500;letter-spacing:0.08em">{{.Code}}</p>{{end}}
+{{define "note"}}Didn't ask for this? Ignore this email. No account is created without the code.{{end}}
+{{define "why"}}You received this email because someone typed this address to create a Pitaya account.{{end}}

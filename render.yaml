@@ -1,0 +1,64 @@
+services:
+  - type: web
+    name: pitaya-sync
+    runtime: docker
+    plan: free
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /ready
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PITAYA_SERVER_ENV
+        value: production
+      - key: PITAYA_SERVER_PORT
+        value: "10000"
+      - key: PITAYA_SERVER_PUBLIC_URL
+        sync: false
+      - key: PITAYA_DEPLOYMENT
+        value: single
+      - key: PITAYA_PROXY
+        value: render
+      - key: PITAYA_PROTECTION
+        value: standard
+      - key: PITAYA_DATABASE_URL
+        sync: false
+      - key: PITAYA_AUTH_ACCESS_TOKEN_SECRET
+        generateValue: true
+      - key: PITAYA_VAULT_KEY_SECRET
+        generateValue: true
+      - key: PITAYA_AUTH_REGISTRATION_MODE
+        value: open
+      - key: PITAYA_STORAGE_BACKEND
+        value: r2
+      - key: PITAYA_STORAGE_ENDPOINT
+        sync: false
+      - key: PITAYA_STORAGE_ACCESS_KEY
+        sync: false
+      - key: PITAYA_STORAGE_SECRET_KEY
+        sync: false
+      - key: PITAYA_STORAGE_BUCKET
+        value: pitaya-snapshots
+      - key: PITAYA_TENANCY_MODE
+        value: multi
+      - key: PITAYA_TENANCY_DEFAULT_VAULT_QUOTA
+        value: 1GiB
+      - key: PITAYA_FEATURES
+        value: collab,avatars,guests,public_links,agents
+      - key: PITAYA_MAIL_DRIVER
+        value: resend
+      - key: PITAYA_MAIL_RESEND_API_KEY
+        sync: false
+      - key: PITAYA_MAIL_FROM
+        value: Pitaya <no-reply@pitaya.local>
+      - key: PITAYA_CORS_ALLOWED_ORIGINS
+        value: https://pitaya.local
+      - key: PITAYA_SUBSCRIPTION_ENABLED
+        value: "false"
+      - key: PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY
+        sync: false
+      - key: PITAYA_SUBSCRIPTION_STRIPE_PRICE_ID
+        sync: false
+      - key: PITAYA_SUBSCRIPTION_STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: PITAYA_DEVOPS_DISCORD_WEBHOOK_URL
+        sync: false

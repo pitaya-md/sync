@@ -1,0 +1,15 @@
+{{define "subject"}}{{.Code}} é o seu código do Pitaya{{end}}
+{{define "text"}}Para criar sua conta no Pitaya, digite este código na página em que você começou:
+
+{{.Code}}
+
+O código vale por 15 minutos. Não envie este código a ninguém.
+
+Se você não pediu isso, ignore este e-mail. Nenhuma conta é criada sem o código.
+{{end}}
+{{define "preheader"}}O código vale por 15 minutos.{{end}}
+{{define "heading"}}Confirme seu e-mail{{end}}
+{{define "body"}}<p style="margin:0">Para criar sua conta no Pitaya, digite este código na página em que você começou. Ele vale por 15 minutos. Não envie este código a ninguém.</p>{{end}}
+{{define "details"}}<p class="text" style="margin:20px 0 0;color:#24221f;font-size:26px;line-height:1.3;font-weight:500;letter-spacing:0.08em">{{.Code}}</p>{{end}}
+{{define "note"}}Não pediu isso? Ignore este e-mail. Nenhuma conta é criada sem o código.{{end}}
+{{define "why"}}Você recebeu este e-mail porque alguém digitou este endereço para criar uma conta no Pitaya.{{end}}

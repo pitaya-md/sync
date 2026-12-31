@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pitaya</title>
+<link rel="icon" href="/assets/v1/logo.svg">
+<link rel="stylesheet" href="/assets/v1/pitaya.css">
+<link rel="stylesheet" href="/share-assets/viewer.css">
+<script src="/share-assets/viewer.js" defer></script>
+</head>
+<body>
+<div class="shared" id="share" data-share-id="{{.ShareID}}" data-lang="{{.Lang}}" data-updated="{{.UpdatedAt}}">
+<header>
+<span class="tile main" id="share-avatar" hidden></span><img class="fruit" id="share-brand" src="/assets/v1/logo.svg" alt=""><span class="author" id="share-author">Pitaya</span>
+<button class="button only-icon" id="share-theme" type="button"><svg class="icon" viewBox="1 1 22 22" aria-hidden="true"><path id="share-theme-icon"/></svg></button>
+<button class="button" id="share-copy" type="button"><svg class="icon" viewBox="1 1 22 22" aria-hidden="true"><path d="M7 11L5 13C3.34315 14.65685 3.34315 17.34315 5 19C6.65685 20.65685 9.34315 20.65685 11 19L13 17M17 13L19 11C20.65685 9.34315 20.65685 6.65685 19 5C17.34315 3.34315 14.65685 3.34315 13 5L11 7M8 16L16 8"/></svg><span id="share-copy-label"></span></button>
+</header>
+
+<div class="state" id="share-state">
+<p class="fine" id="share-loading" role="status"></p>
+<section class="screen" id="share-error" hidden>
+<span class="tile"><svg class="icon" viewBox="1 1 22 22" aria-hidden="true"><path d="M7 11L5 13C3.34315 14.65685 3.34315 17.34315 5 19C6.65685 20.65685 9.34315 20.65685 11 19L13 17M17 13L19 11C20.65685 9.34315 20.65685 6.65685 19 5C17.34315 3.34315 14.65685 3.34315 13 5L11 7M8 16L16 8"/></svg></span>
+<h1 id="share-error-title"></h1>
+<p id="share-error-message"></p>
+</section>
+</div>
+
+<div class="layout" id="share-layout" hidden>
+<article>
+<h1 id="share-title"></h1>
+<div class="facts" id="share-meta"></div>
+<iframe id="share-content" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+</article>
+<aside id="share-toc" hidden>
+<div id="share-toc-title"></div>
+<div class="sections" id="share-toc-list"></div>
+</aside>
+</div>
+
+<footer class="fine"><img class="fruit" src="/assets/v1/logo.svg" alt=""><span id="share-made"></span></footer>
+</div>
+</body>
+</html>

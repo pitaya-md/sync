@@ -1,0 +1,57 @@
+{
+  "account": {
+    "password": "correct horse batería 🔋",
+    "salt": "Bb+NwVnrjFmxnYYnNCbonA==",
+    "authKey": "FHvGhm03MobAaFRfbD1HzKC-zWMBGV3YmXjJeoZB_No",
+    "wrapNonce": "632374KXKAkJUBXx",
+    "encryptedPrivateKey": "632374KXKAkJUBXxKc1o9uPehCLcrDMFHfA7pu26ZxGCKT5RZcJIx6Pxi6IRwK17c9P8LZge2OlSeqmt"
+  },
+  "identity": {
+    "privateKey": "4F1WUeFqEviFbv1fs97UxfTspDkbK63s1uEjtZNpdZc=",
+    "publicKey": "SsUgVvWwOEGQ747f1Smmam3UYIGEhOAx5R88MQ1PJU0=",
+    "fingerprint": "44CE 717E C152 2116 E8F8 4786"
+  },
+  "recovery": {
+    "recoveryKey": "TRY2-ENKY-2ZQM-978D-PZHM-FVQX-S9S7-AS3Y-A9AD-1H16-EPR0-XHXH-WRF0",
+    "recoveryWrappedPrivateKey": "6PgFwUCaHLrpaEZFNlpeMJVpkly1B76dK0PNuJdZl0vPwODNS1/gm67aFjOxHVb+WOS7DDzsYulvmqUQ",
+    "nonce": "6PgFwUCaHLrpaEZF",
+    "texts": [
+      {
+        "text": "TRY2-ENKY-2ZQM-978D-PZHM-FVQX-S9S7-AS3Y-A9AD-1H16-EPR0-XHXH-WRF0",
+        "bytes": "1jwnVn4X70SdDbfjR+79ynJ1ZH5SVNDEJnWwDsex5h4="
+      },
+      {
+        "text": "try2-enky-2zqm-978d-pzhm-fvqx-s9s7-as3y-a9ad-1h16-epr0-xhxh-wrf0",
+        "bytes": "1jwnVn4X70SdDbfjR+79ynJ1ZH5SVNDEJnWwDsex5h4="
+      },
+      {
+        "text": " TRY2 ENKY 2ZQM 978D PZHM FVQX S9S7 AS3Y A9AD 1H16 EPR0 XHXH WRF0 \n",
+        "bytes": "1jwnVn4X70SdDbfjR+79ynJ1ZH5SVNDEJnWwDsex5h4="
+      },
+      {
+        "text": "TRY2ENKY2ZQM978DPZHMFVQXS9S7AS3YA9ADlHl6EPROXHXHWRFO",
+        "bytes": "1jwnVn4X70SdDbfjR+79ynJ1ZH5SVNDEJnWwDsex5h4="
+      },
+      {
+        "text": "TRY2-ENKY-2ZQM-978D-PZHM-FVQX-S9S7-AS3Y-A9AD-1H16-EPR0-XHXH-WRF00",
+        "bytes": null
+      },
+      {
+        "text": "TRY2-ENKY-2ZQM-978D-PZHM-FVQX-S9S7-AS3Y-A9AD-1H16-EPR0-XHXH-WRF",
+        "bytes": null
+      },
+      {
+        "text": "URY2-ENKY-2ZQM-978D-PZHM-FVQX-S9S7-AS3Y-A9AD-1H16-EPR0-XHXH-WRF0",
+        "bytes": null
+      },
+      {
+        "text": "TRY2-ENKY-2ZQM-978D-PZHM-FVQX-S9S7-AS3Y-A9AD-1H16-EPR0-XHXH-WRFZ",
+        "bytes": "1jwnVn4X70SdDbfjR+79ynJ1ZH5SVNDEJnWwDsex5h8="
+      },
+      {
+        "text": "",
+        "bytes": null
+      }
+    ]
+  }
+}

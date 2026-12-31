@@ -1,0 +1,108 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pitaya
+      POSTGRES_DB: pitaya_sync
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pitaya -d pitaya_sync"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  s3:
+    image: chrislusf/seaweedfs:4.48
+    entrypoint: ["/bin/sh", "/etc/pitaya/s3-entrypoint.sh"]
+    environment:
+      PITAYA_STORAGE_ACCESS_KEY: ${PITAYA_STORAGE_ACCESS_KEY:?set PITAYA_STORAGE_ACCESS_KEY}
+      PITAYA_STORAGE_SECRET_KEY: ${PITAYA_STORAGE_SECRET_KEY:?set PITAYA_STORAGE_SECRET_KEY}
+    volumes:
+      - s3data:/data
+      - ./s3-entrypoint.sh:/etc/pitaya/s3-entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    image: ghcr.io/pitaya-md/sync:${PITAYA_IMAGE_TAG:?set PITAYA_IMAGE_TAG}
+    command: ["migrate", "up"]
+    environment:
+      PITAYA_SERVER_ENV: production
+      PITAYA_SERVER_PUBLIC_URL: ${PITAYA_SERVER_PUBLIC_URL:?set PITAYA_SERVER_PUBLIC_URL}
+      PITAYA_DEPLOYMENT: single
+      PITAYA_DATABASE_URL_FILE: /run/secrets/database_url
+      PITAYA_AUTH_ACCESS_TOKEN_SECRET_FILE: /run/secrets/token_secret
+      PITAYA_STORAGE_BACKEND: local
+      PITAYA_STORAGE_ENDPOINT: s3:8333
+      PITAYA_STORAGE_ACCESS_KEY_FILE: /run/secrets/storage_access_key
+      PITAYA_STORAGE_SECRET_KEY_FILE: /run/secrets/storage_secret_key
+      PITAYA_STORAGE_BUCKET: pitaya-snapshots
+    secrets:
+      - database_url
+      - token_secret
+      - storage_access_key
+      - storage_secret_key
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+
+  sync:
+    image: ghcr.io/pitaya-md/sync:${PITAYA_IMAGE_TAG:?set PITAYA_IMAGE_TAG}
+    ports:
+      - "8080:8080"
+    environment:
+      PITAYA_SERVER_ENV: production
+      PITAYA_SERVER_PUBLIC_URL: ${PITAYA_SERVER_PUBLIC_URL:?set PITAYA_SERVER_PUBLIC_URL}
+      PITAYA_DEPLOYMENT: single
+      PITAYA_PROTECTION: standard
+      PITAYA_AUTH_REGISTRATION_MODE: first-user
+      PITAYA_MAIL_DRIVER: none
+      PITAYA_DATABASE_URL_FILE: /run/secrets/database_url
+      PITAYA_AUTH_ACCESS_TOKEN_SECRET_FILE: /run/secrets/token_secret
+      PITAYA_STORAGE_BACKEND: local
+      PITAYA_STORAGE_ENDPOINT: s3:8333
+      PITAYA_STORAGE_ACCESS_KEY_FILE: /run/secrets/storage_access_key
+      PITAYA_STORAGE_SECRET_KEY_FILE: /run/secrets/storage_secret_key
+      PITAYA_STORAGE_BUCKET: pitaya-snapshots
+    secrets:
+      - database_url
+      - token_secret
+      - storage_access_key
+      - storage_secret_key
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pitaya-sync", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+secrets:
+  postgres_password:
+    environment: POSTGRES_PASSWORD
+  database_url:
+    environment: PITAYA_DATABASE_URL
+  token_secret:
+    environment: PITAYA_AUTH_ACCESS_TOKEN_SECRET
+  storage_access_key:
+    environment: PITAYA_STORAGE_ACCESS_KEY
+  storage_secret_key:
+    environment: PITAYA_STORAGE_SECRET_KEY
+
+volumes:
+  pgdata:
+  s3data:

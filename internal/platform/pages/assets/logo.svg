@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="990" viewBox="275 134 700 990">
+<defs>
+<linearGradient id="back" gradientUnits="userSpaceOnUse" x1="544" y1="279" x2="657" y2="411"><stop stop-color="#a5d56a"/><stop offset=".56" stop-color="#8ac25a"/><stop offset="1" stop-color="#71a841"/></linearGradient>
+<radialGradient id="side" gradientUnits="userSpaceOnUse" cx="790" cy="375" r="134"><stop stop-color="#649d37"/><stop offset=".55" stop-color="#7db94b"/><stop offset="1" stop-color="#8bc657"/></radialGradient>
+<linearGradient id="crown" gradientUnits="userSpaceOnUse" x1="714" y1="247" x2="865" y2="434"><stop stop-color="#b0dc68"/><stop offset=".35" stop-color="#a0d260"/><stop offset=".69" stop-color="#90c857"/><stop offset="1" stop-color="#7fbb4e"/></linearGradient>
+<linearGradient id="fruit" gradientUnits="userSpaceOnUse" x1="495" y1="420" x2="726" y2="770"><stop stop-color="#fe4c77"/><stop offset=".19" stop-color="#fb3e74"/><stop offset=".4" stop-color="#f52a6e"/><stop offset=".63" stop-color="#ec1567"/><stop offset=".84" stop-color="#e60863"/><stop offset="1" stop-color="#e40360"/></linearGradient>
+<linearGradient id="depth" gradientUnits="userSpaceOnUse" x1="500" y1="885" x2="500" y2="1080"><stop stop-color="#dc0355" stop-opacity="0"/><stop offset="1" stop-color="#dc0355" stop-opacity=".78"/></linearGradient>
+<linearGradient id="tip" gradientUnits="userSpaceOnUse" x1="394" y1="487" x2="363" y2="691"><stop stop-color="#fd70a6"/><stop offset=".5" stop-color="#fc5894"/><stop offset="1" stop-color="#fa3f80"/></linearGradient>
+<linearGradient id="petal" gradientUnits="userSpaceOnUse" x1="770" y1="748" x2="852" y2="1008"><stop stop-color="#fd609d"/><stop offset=".32" stop-color="#fc508f"/><stop offset=".56" stop-color="#fb3d86"/><stop offset=".8" stop-color="#f32875"/><stop offset="1" stop-color="#e51060"/></linearGradient>
+</defs>
+<path fill="url(#back)" d="M500 309C559 269 639 284 694 340L642 453L563 440C589 361 553 325 500 309Z"/>
+<path fill="url(#side)" d="M690 412C758 385 886 311 965 365C896 379 840 436 836 500L725 478Z"/>
+<path fill="url(#fruit)" d="M311 709C337 573 459 511 563 440Q590 425 624 417L700 418L743 436C785 439 814 462 837 499Q874 558 894 624C917 796 789 940 609 1053L433 1077C330 1025 283 924 283 829Q283 770 311 709Z"/>
+<path fill="url(#depth)" d="M311 709C337 573 459 511 563 440Q590 425 624 417L700 418L743 436C785 439 814 462 837 499Q874 558 894 624C917 796 789 940 609 1053L433 1077C330 1025 283 924 283 829Q283 770 311 709Z"/>
+<path fill="url(#crown)" d="M587 477C624 397 691 348 744 294C792 245 801 195 783 144C866 181 887 281 848 360C827 404 788 432 743 436C694 431 636 448 587 477Z"/>
+<path fill="url(#tip)" d="M311 709C324 597 378 511 454 475C417 529 435 570 396 607C365 636 328 668 311 709Z"/>
+<path fill="url(#petal)" d="M430 1076C446 997 578 915 730 838C834 786 893 692 894 621C922 703 924 781 894 861L933 823C939 879 899 961 808 1024C708 1095 554 1147 430 1076Z"/>
+</svg>

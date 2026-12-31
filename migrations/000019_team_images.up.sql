@@ -1,0 +1,3 @@
+ALTER TABLE teams
+    ADD COLUMN image_key TEXT NOT NULL DEFAULT '',
+    ADD COLUMN image_bytes BIGINT NOT NULL DEFAULT 0;

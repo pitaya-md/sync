@@ -1,0 +1,25 @@
+{{define "register-form"}}<form data-form="register">
+<label class="field">{{.T "name"}}<input type="text" data-field="name" autocomplete="name" maxlength="100" required></label>
+<label class="field">{{.T "email"}}<input type="email" data-field="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label class="field">{{.T "password"}}<input type="password" data-field="password" autocomplete="new-password" required><small>{{.T "register.hint"}}</small></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end">{{if not .FirstAccount}}<button class="button quiet" type="button" data-show="sign-in">{{.T "sign.link"}}</button>{{end}}<button class="button primary" type="submit" disabled>{{.T "register.button"}}</button></div>
+</form>{{end}}
+
+{{define "register-code"}}{{if and .Registration .EmailCode}}<section class="screen" data-view="register-code" hidden>
+<span class="tile main">{{template "icon" "mail"}}</span>
+<h1 tabindex="-1">{{.T "email.code.title"}}</h1>
+<p>{{.T "email.code.message"}}</p>
+<p><b data-register-email></b></p>
+<form data-form="register-code">
+<label class="field">{{.T "code.label"}}<input type="text" data-field="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required><small>{{.T "email.code.help"}}</small></label>
+<p class="error" data-error role="alert"></p><p class="fine" data-status role="status"></p>
+<div class="form-end"><button class="button quiet" type="button" data-register-back>{{.T "email.code.back"}}</button><button class="button primary" type="submit">{{.T "register.button"}}</button></div>
+<button class="button quiet" type="submit" value="again" formnovalidate>{{.T "code.again"}}</button>
+</form>
+</section>{{end}}{{end}}
+
+{{define "closed"}}<span class="tile">{{template "icon" "lock"}}</span>
+<h1 tabindex="-1">{{.T "closed.title"}}</h1>
+<p>{{.T "closed.message"}}</p>
+<button class="button primary" type="button" data-show="sign-in">{{.T "sign.button"}}</button>{{end}}

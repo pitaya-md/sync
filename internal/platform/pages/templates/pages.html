@@ -1,0 +1,38 @@
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{.Title}} · Pitaya</title>
+<link rel="icon" href="/assets/v1/logo.svg">
+<link rel="stylesheet" href="/assets/v1/pitaya.css">
+<script src="/assets/v1/pages.js" defer></script>{{end}}
+
+{{define "card"}}{{template "head" .}}
+</head>
+<body>
+<main class="page">
+<section class="screen" aria-live="polite">
+<span class="tile{{if ne .Tone "warn"}} main{{end}}">{{template "icon" .Icon}}</span>
+<h1>{{.Title}}</h1>
+{{with .Detail}}<p>{{.}}</p>{{end}}
+{{with .Message}}<p>{{.}}</p>{{end}}
+{{with .Vault}}<div class="card"><span class="tile main">{{template "icon" "vault"}}</span><div><b>{{.Name}}</b><small>{{.Detail}}</small></div></div>{{end}}
+{{range .Actions}}{{if .Post}}<form class="action {{.Style}}" method="post" action="{{.Post}}"><input type="hidden" name="token" value="{{$.Token}}"><button class="button {{.Style}}" type="submit">{{.Label}}</button></form>{{else}}<a class="button {{.Style}}" href="{{.URL}}"{{if .KeepHash}} data-keep-hash{{end}}{{if $.Help}} data-opens-app{{end}}>{{.Label}}</a>{{end}}
+{{end}}{{with .Fine}}<p class="fine">{{.}}</p>{{end}}
+{{with .Help}}<details class="more" id="app-help"><summary>{{$.Text "help.title"}}</summary>
+<div class="stack">
+<p>{{$.Text "help.install"}}</p>
+<p>{{.Paste}}</p>
+<label class="field">{{$.Text "help.link"}}<input id="page-address" type="text" readonly value="{{.PageAddress}}" data-select-on-focus></label>
+<button class="button raised" id="copy-address" type="button" data-copied="{{$.Text "help.copied"}}" hidden>{{$.Text "help.copy"}}</button>
+<a class="button" href="{{.PreviewURL}}" data-keep-hash>{{$.Text "help.preview"}}</a>
+</div>
+</details>{{end}}
+</section>
+</main>
+</body>
+</html>{{end}}
+
+{{define "icon"}}<svg class="icon" viewBox="1 1 22 22" aria-hidden="true"><path d="{{if eq . "mail"}}M12 19H7C4.79086 19 3 17.20914 3 15V9C3 6.79086 4.79086 5 7 5H17C19.20914 5 21 6.79086 21 9V15C21 17.20914 19.20914 19 17 19H12M4 7L7 10C7.64029 10.64029 8.71942 11 10 11H14C15.28058 11 16.35971 10.64029 17 10L20 7{{else if eq . "lock"}}M4 13C4 10.79086 5.79086 9 8 9H16C18.20914 9 20 10.79086 20 13V17C20 19.20914 18.20914 21 16 21H8C5.79086 21 4 19.20914 4 17ZM11 15C11 15.55228 11.44772 16 12 16C12.55228 16 13 15.55228 13 15C13 14.44772 12.55228 14 12 14C11.44772 14 11 14.44772 11 15ZM8 9V7C8 4.79086 9.79086 3 12 3C14.20914 3 16 4.79086 16 7V9{{else if eq . "users"}}M5 7C5 9.20914 6.79086 11 9 11C11.20914 11 13 9.20914 13 7C13 4.79086 11.20914 3 9 3C6.79086 3 5 4.79086 5 7ZM3 21C3 17.68629 5.68629 15 9 15C12.31371 15 15 17.68629 15 21M15 3C17.20914 3 19 4.79086 19 7C19 9.20914 17.20914 11 15 11M16 15C18.76142 15 21 17.68629 21 21{{else if eq . "clock"}}M3 12C3 16.97056 7.02944 21 12 21C16.97056 21 21 16.97056 21 12C21 7.02944 16.97056 3 12 3C7.02944 3 3 7.02944 3 12ZM12 7V12H17{{else if eq . "key"}}M12 12L21 3M3 16C3 18.76142 5.23858 21 8 21C10.76142 21 13 18.76142 13 16C13 13.23858 10.76142 11 8 11C5.23858 11 3 13.23858 3 16ZM16 8L18 10M19 5L21 7{{else if eq . "x"}}M6 6L18 18M18 6L6 18{{else if eq . "alert"}}M3 12C3 16.97056 7.02944 21 12 21C16.97056 21 21 16.97056 21 12C21 7.02944 16.97056 3 12 3C7.02944 3 3 7.02944 3 12ZM12 8V13M12 16H12.01{{else if eq . "server"}}M3 7C3 5.34315 4.34315 4 6 4H18C19.65685 4 21 5.34315 21 7C21 8.65685 19.65685 10 18 10H6C4.34315 10 3 8.65685 3 7ZM3 17C3 15.34315 4.34315 14 6 14H18C19.65685 14 21 15.34315 21 17C21 18.65685 19.65685 20 18 20H6C4.34315 20 3 18.65685 3 17ZM7 7H7.01M7 17H7.01{{else if eq . "vault"}}M7 17H17C18.10457 17 19 16.10457 19 15V7C19 4.79086 17.20914 3 15 3H9C6.79086 3 5 4.79086 5 7V19M7 17C5.89543 17 5 17.89543 5 19C5 20.10457 5.89543 21 7 21M7 21H13C15.20914 21 17 19.20914 17 17{{else if eq . "user"}}M8 7C8 9.20914 9.79086 11 12 11C14.20914 11 16 9.20914 16 7C16 4.79086 14.20914 3 12 3C9.79086 3 8 4.79086 8 7ZM6 21C6 17.68629 8.68629 15 12 15C15.31371 15 18 17.68629 18 21{{else}}M6 12L10 16L18 8{{end}}"/></svg>{{end}}

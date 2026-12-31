@@ -1,0 +1,24 @@
+{{define "subject"}}{{.InviterName}} convidou você para "{{.TeamName}}" no Pitaya{{end}}
+{{define "text"}}{{.InviterName}} convidou você para participar do time "{{.TeamName}}" como {{.Role}}.
+
+Aceite o convite:
+
+{{.Link}}
+
+Se o link não abrir o Pitaya, use este código no app:
+
+{{.Token}}
+
+O convite expira em {{.ExpiresAt}}.{{end}}
+{{define "role"}}{{if eq .Role "owner"}}Proprietário{{else if eq .Role "admin"}}Admin{{else if eq .Role "member"}}Membro{{else}}{{.Role}}{{end}}{{end}}
+{{define "preheader"}}Entre como {{template "role" .}}. O convite expira em {{.ExpiresAt}}.{{end}}
+{{define "heading"}}{{.InviterName}} convidou você para um time{{end}}
+{{define "body"}}<p style="margin:0">{{.InviterName}} convidou você para o time {{.TeamName}} no Pitaya.</p><p style="margin:12px 0 0">Se o botão não abrir o Pitaya, use este código no app: {{.Token}}</p>{{end}}
+{{define "details"}}<table role="presentation" class="line" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0 0;border:1px solid #e3dfd7;border-radius:14px;border-collapse:separate">
+<tr><td class="mute" style="padding:12px 14px 4px;color:#6b665e;font-size:13px">Time</td><td class="text" align="right" style="padding:12px 14px 4px;color:#24221f;font-size:14px;font-weight:500">{{.TeamName}}</td></tr>
+<tr><td class="mute" style="padding:4px 14px 4px;color:#6b665e;font-size:13px">Sua função</td><td class="text" align="right" style="padding:4px 14px 4px;color:#24221f;font-size:14px;font-weight:500">{{template "role" .}}</td></tr>
+<tr><td class="mute" style="padding:4px 14px 12px;color:#6b665e;font-size:13px">Expira em</td><td class="text" align="right" style="padding:4px 14px 12px;color:#24221f;font-size:14px;font-weight:500">{{.ExpiresAt}}</td></tr>
+</table>{{end}}
+{{define "cta"}}Ver convite{{end}}
+{{define "note"}}Ainda não tem o Pitaya? Instale o app primeiro e depois aceite o convite.{{end}}
+{{define "why"}}Você recebeu este e-mail porque alguém convidou você para um time do Pitaya.{{end}}

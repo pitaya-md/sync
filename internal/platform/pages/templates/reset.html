@@ -1,0 +1,70 @@
+{{define "reset"}}
+<section class="screen" data-view="forgot" hidden>
+{{if .PasswordReset}}<span class="tile main">{{template "icon" "mail"}}</span>
+<h1 tabindex="-1">{{.T "forgot.title"}}</h1>
+<p>{{.T "forgot.message"}}</p>
+<form data-reset="forgot">
+<label class="field">{{.T "email"}}<input type="email" data-field="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-reset-leave>{{.T "reset.back"}}</button><button class="button primary" type="submit">{{.T "forgot.button"}}</button></div>
+</form>{{else}}<span class="tile main">{{template "icon" "server"}}</span>
+<h1 tabindex="-1">{{.T "forgot.title"}}</h1>
+<p>{{.T "forgot.ask"}}</p>
+<p class="error" data-error role="alert"></p>
+<button class="button quiet" type="button" data-reset-leave>{{.T "reset.back"}}</button>{{end}}
+</section>
+
+{{if .PasswordReset}}<section class="screen" data-view="code" hidden>
+<span class="tile main">{{template "icon" "mail"}}</span>
+<h1 tabindex="-1">{{.T "code.title"}}</h1>
+<p>{{.T "code.message"}}</p>
+<form data-reset="code">
+<label class="field">{{.T "code.label"}}<input type="text" data-field="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-reset-open>{{.T "code.again"}}</button><button class="button primary" type="submit">{{.T "continue"}}</button></div>
+</form>
+</section>{{end}}
+
+<section class="screen" data-view="new-password" hidden>
+<span class="tile main">{{template "icon" "lock"}}</span>
+<h1 tabindex="-1">{{.T "choose.title"}}</h1>
+<p><b data-reset-email></b></p>
+<p>{{.T "choose.message"}}</p>
+<form data-reset="new-password">
+<input type="email" autocomplete="username" data-reset-username hidden>
+<label class="field">{{.T "password.new"}}<input type="password" data-field="next" autocomplete="new-password" required><small>{{.T "password.hint"}}</small></label>
+<label class="field">{{.T "password.repeat"}}<input type="password" data-field="repeated" autocomplete="new-password" required></label>
+<label class="field" data-with-key>{{.T "recovery"}}<input type="text" data-field="recoveryKey" autocomplete="off" autocapitalize="characters" spellcheck="false" required><small>{{.T "choose.key"}}</small></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-reset-leave>{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "password.change"}}</button></div>
+<button class="button quiet" type="submit" value="without-key" data-with-key formnovalidate>{{.T "choose.without"}}</button>
+</form>
+</section>
+
+<section class="screen" data-view="without-key" hidden>
+<span class="tile">{{template "icon" "alert"}}</span>
+<h1 tabindex="-1">{{.T "without.title"}}</h1>
+<p>{{.T "without.message"}}</p>
+<ul class="facts"><li>{{.T "without.mine"}}</li><li>{{.T "without.shared"}}</li><li>{{.T "without.standard"}}</li><li>{{.T "without.local"}}</li></ul>
+<form data-reset="without-key">
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-reset-return>{{.T "without.back"}}</button><button class="button primary" type="submit">{{.T "without.button"}}</button></div>
+</form>
+</section>
+
+<section class="screen" data-view="reset-key" hidden>
+<span class="tile main">{{template "icon" "key"}}</span>
+<h1 tabindex="-1">{{.T "key.title"}}</h1>
+<p>{{.T "key.message"}}</p>
+<form data-reset="reset-key">{{template "key" .}}
+<div class="form-end"><button class="button quiet" type="button" data-reset-leave>{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "password.change"}}</button></div>
+</form>
+</section>
+{{end}}
+
+{{define "key"}}
+<output class="secret" data-key translate="no"></output>
+<div class="form-start"><button class="button raised" type="button" data-copy-key>{{.T "key.copy"}}</button><button class="button raised" type="button" data-download-key>{{.T "key.download"}}</button></div>
+<label class="check"><input type="checkbox" required>{{.T "key.kept"}}</label>
+<p class="error" data-error role="alert"></p><p class="fine" data-status role="status"></p>
+{{end}}

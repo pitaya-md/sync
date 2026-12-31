@@ -1,0 +1,24 @@
+{{define "subject"}}{{.InviterName}} invited you to "{{.TeamName}}" on Pitaya{{end}}
+{{define "text"}}{{.InviterName}} invited you to join the team "{{.TeamName}}" as {{.Role}}.
+
+Accept the invite:
+
+{{.Link}}
+
+If the link does not open Pitaya, use this code in the app:
+
+{{.Token}}
+
+The invite expires on {{.ExpiresAt}}.{{end}}
+{{define "role"}}{{if eq .Role "owner"}}Owner{{else if eq .Role "admin"}}Admin{{else if eq .Role "member"}}Member{{else}}{{.Role}}{{end}}{{end}}
+{{define "preheader"}}Join as {{template "role" .}}. The invite expires on {{.ExpiresAt}}.{{end}}
+{{define "heading"}}{{.InviterName}} invited you to a team{{end}}
+{{define "body"}}<p style="margin:0">{{.InviterName}} invited you to the Pitaya team {{.TeamName}}.</p><p style="margin:12px 0 0">If the button does not open Pitaya, use this code in the app: {{.Token}}</p>{{end}}
+{{define "details"}}<table role="presentation" class="line" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0 0;border:1px solid #e3dfd7;border-radius:14px;border-collapse:separate">
+<tr><td class="mute" style="padding:12px 14px 4px;color:#6b665e;font-size:13px">Team</td><td class="text" align="right" style="padding:12px 14px 4px;color:#24221f;font-size:14px;font-weight:500">{{.TeamName}}</td></tr>
+<tr><td class="mute" style="padding:4px 14px 4px;color:#6b665e;font-size:13px">Your role</td><td class="text" align="right" style="padding:4px 14px 4px;color:#24221f;font-size:14px;font-weight:500">{{template "role" .}}</td></tr>
+<tr><td class="mute" style="padding:4px 14px 12px;color:#6b665e;font-size:13px">Expires</td><td class="text" align="right" style="padding:4px 14px 12px;color:#24221f;font-size:14px;font-weight:500">{{.ExpiresAt}}</td></tr>
+</table>{{end}}
+{{define "cta"}}View invite{{end}}
+{{define "note"}}Don't have Pitaya yet? Install it first, then accept the invite.{{end}}
+{{define "why"}}You received this email because someone invited you to a Pitaya team.{{end}}

@@ -1,0 +1,173 @@
+{{define "account"}}{{template "head" .}}
+<script src="/assets/v1/account/account.js" type="module"></script>
+</head>
+<body>
+<main class="page" data-account data-locale="{{.Lang}}" data-avatar-max="{{.AvatarMaxBytes}}"{{if and .Registration .FirstAccount}} data-first-account{{end}}>
+
+<section class="screen" data-view="loading">
+<img class="fruit" src="/assets/v1/logo.svg" alt="">
+<p>{{.T "loading"}}</p>
+</section>
+
+<section class="screen" data-view="sign-in" hidden>
+<img class="fruit" src="/assets/v1/logo.svg" alt="">
+<h1 tabindex="-1">{{.T "sign.title"}}</h1>
+<p>{{.T "sign.message"}}</p>
+<form data-form="sign-in">
+<label class="field">{{.T "email"}}<input type="email" data-field="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label class="field">{{.T "password"}}<input type="password" data-field="password" autocomplete="current-password" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-reset-open>{{.T "forgot.link"}}</button><button class="button primary" type="submit">{{.T "sign.button"}}</button></div>
+</form>
+{{if .Registration}}<button class="button quiet" type="button" data-show="register">{{.T "register.link"}}</button>{{end}}
+</section>
+
+<section class="screen" data-view="register" hidden>
+{{if .Registration}}<img class="fruit" src="/assets/v1/logo.svg" alt="">
+<h1 tabindex="-1">{{.T "register.title"}}</h1>
+{{if .FirstAccount}}<p>{{.T "register.first"}}</p>{{end}}
+{{template "register-form" .}}{{else}}{{template "closed" .}}{{end}}
+</section>
+
+{{template "register-code" .}}
+<section class="screen" data-view="other" hidden>
+<span class="tile main">{{template "icon" "users"}}</span>
+<h1 tabindex="-1">{{.T "other.title"}}</h1>
+<p>{{.T "other.message"}}</p>
+<p><b data-show-text="other-email"></b></p>
+<form data-form="other">
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="keep-account">{{.T "other.keep"}}</button><button class="button primary" type="submit">{{.T "other.button"}}</button></div>
+</form>
+</section>
+
+{{template "reset" .}}
+
+<section class="settings" data-view="home" hidden>
+<header>
+<span class="avatar" data-avatar aria-hidden="true"></span>
+<div><h1 tabindex="-1" data-show-text="name"></h1><p data-show-text="email"></p></div>
+</header>
+<p class="notice" data-notice role="status"></p>
+
+<h2>{{.T "profile"}}</h2>
+<div class="group">
+{{if .Avatars}}<form class="row" data-form="photo">
+<span>{{.T "photo"}}</span>
+<div class="row-end"><button class="button quiet" type="button" data-do="remove-photo">{{.T "photo.remove"}}</button><label class="button raised">{{.T "photo.change"}}<input type="file" data-field="photo" accept="image/jpeg,image/png,image/gif,image/webp"></label></div>
+<p class="error" data-error role="alert"></p>
+</form>{{end}}
+<form class="row" data-form="name">
+<label for="name">{{.T "name"}}</label>
+<div class="row-end"><input id="name" type="text" data-field="name" autocomplete="name" maxlength="80" required><button class="button raised" type="submit" disabled>{{.T "save"}}</button></div>
+<p class="error" data-error role="alert"></p><p class="fine" data-status role="status"></p>
+</form>
+</div>
+
+<h2>{{.T "email"}}</h2>
+<div class="group">
+<div class="row" data-row="email">
+<span data-show-text="email"></span>
+<div class="row-end"><button class="button raised" type="button" data-do="open-email">{{.T "email.change"}}</button></div>
+<p class="fine" data-status role="status"></p>
+</div>
+{{if .Verification}}<form class="row" data-form="verification" hidden>
+<span>{{.T "email.unverified"}}</span>
+<div class="row-end"><button class="button raised" type="submit">{{.T "email.resend"}}</button></div>
+<p class="error" data-error role="alert"></p><p class="fine" data-status role="status"></p>
+</form>{{end}}
+<form class="stack" data-form="email" hidden>
+<label class="field">{{.T "email.new"}}<input type="email" data-field="email" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
+<label class="field">{{.T "email.password"}}<input type="password" data-field="password" autocomplete="current-password" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="close-email">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "email.change"}}</button></div>
+</form>
+</div>
+
+<h2>{{.T "security"}}</h2>
+<div class="group">
+<div class="row" data-row="password">
+<div><span>{{.T "password"}}</span><small data-password-detail></small></div>
+<div class="row-end"><button class="button raised" type="button" data-do="open-password">{{.T "password.change"}}</button></div>
+<p class="fine" data-status role="status"></p>
+</div>
+<form class="stack" data-form="password" hidden>
+<p class="fine" data-password-warning></p>
+<input type="email" autocomplete="username" data-username hidden>
+<label class="field">{{.T "password.current"}}<input type="password" data-field="password" autocomplete="current-password" required></label>
+<label class="field">{{.T "password.new"}}<input type="password" data-field="next" autocomplete="new-password" required><small>{{.T "password.hint"}}</small></label>
+<label class="field">{{.T "password.repeat"}}<input type="password" data-field="repeated" autocomplete="new-password" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="close-password">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "password.change"}}</button></div>
+</form>
+<div class="row" data-row="recovery">
+<div><span>{{.T "recovery"}}</span><small data-recovery-detail></small></div>
+<div class="row-end"><button class="button raised" type="button" data-do="open-recovery"></button><button class="button raised" type="button" data-recover data-reset-open hidden>{{.T "recovery.use"}}</button></div>
+<p class="fine" data-status role="status"></p>
+</div>
+<form class="stack" data-form="recovery" hidden>
+<input type="email" autocomplete="username" data-username hidden>
+<label class="field">{{.T "email.password"}}<input type="password" data-field="password" autocomplete="current-password" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="close-recovery">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "recovery.create"}}</button></div>
+</form>
+</div>
+
+<h2>{{.T "devices"}}</h2>
+<ul class="group" data-devices></ul>
+<p class="fine" data-no-devices hidden>{{.T "devices.none"}}</p>
+<template data-device>
+<li class="row">
+<div><b data-device-name></b><small data-device-detail></small></div>
+<div class="row-end"><button class="button quiet" type="button" data-do="rename-device">{{.T "device.rename"}}</button><button class="button raised" type="button" data-do="sign-out-device">{{.T "device.out"}}</button><span class="fine" data-device-current hidden>{{.T "device.current"}}</span></div>
+</li>
+</template>
+
+{{if .Plan}}<section data-plan hidden>
+<h2>{{.T "plan"}}</h2>
+<div class="group">
+<div class="row"><b data-show-text="plan"></b></div>
+<div class="row"><span>{{.T "plan.storage"}}</span><span class="fine" data-show-text="storage"></span></div>
+<div class="row"><span>{{.T "plan.vaults"}}</span><span class="fine" data-show-text="vaults"></span></div>
+<div class="row"><span>{{.T "plan.devices"}}</span><span class="fine" data-show-text="devices"></span></div>
+</div>
+</section>{{end}}
+
+<form class="sign-out" data-form="sign-out">
+<p class="error" data-error role="alert"></p>
+<button class="button raised" type="submit">{{.T "out.button"}}</button>
+<p class="fine">{{.T "out.fine"}}</p>
+</form>
+</section>
+
+<dialog data-dialog="rename-device">
+<form data-form="rename-device">
+<label class="field">{{.T "device.name"}}<input type="text" data-field="name" autocomplete="off" maxlength="64" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="close-dialog">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "save"}}</button></div>
+</form>
+</dialog>
+
+<dialog data-dialog="sign-out-device" aria-labelledby="sign-out-device">
+<form data-form="sign-out-device">
+<h2 id="sign-out-device" data-show-text="device-question"></h2>
+<p>{{.T "device.out.message"}}</p>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-do="close-dialog">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "device.out"}}</button></div>
+</form>
+</dialog>
+
+<dialog data-dialog="new-key" aria-labelledby="new-key">
+<form data-form="save-key">
+<h2 id="new-key">{{.T "key.title"}}</h2>
+<p>{{.T "key.message"}}</p>
+{{template "key" .}}<div class="form-end"><button class="button quiet" type="button" data-do="close-dialog">{{.T "cancel"}}</button><button class="button primary" type="submit">{{.T "key.save"}}</button></div>
+</form>
+</dialog>
+
+<noscript><p class="error">{{.T "noscript"}}</p></noscript>
+<div hidden>{{range .Messages}}<span data-message="{{.Code}}">{{.Text}}</span>{{end}}</div>
+<footer>{{.Host}}</footer>
+</main>
+</body>
+</html>{{end}}

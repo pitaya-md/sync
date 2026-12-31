@@ -1,0 +1,208 @@
+package pages
+
+import (
+	"net/http"
+	"slices"
+
+	"github.com/rs/zerolog/log"
+)
+
+var accountStrings = map[string]map[string]string{
+	"en": {
+		"title":              "Your account",
+		"loading":            "Opening your account",
+		"email":              "Email",
+		"password":           "Password",
+		"sign.title":         "Sign in to your account",
+		"sign.message":       "Use the same email and password as in Pitaya.",
+		"sign.button":        "Sign in",
+		"other.title":        "Switch accounts?",
+		"other.message":      "This browser is signed in to another account. Pitaya wants to open:",
+		"other.button":       "Switch",
+		"other.keep":         "Stay in this one",
+		"profile":            "Profile",
+		"photo":              "Photo",
+		"photo.change":       "Change photo",
+		"photo.remove":       "Remove",
+		"name":               "Name",
+		"save":               "Save",
+		"email.change":       "Change email",
+		"email.new":          "New email",
+		"email.unverified":   "This address isn't confirmed yet.",
+		"email.resend":       "Send confirmation",
+		"email.password":     "Your password",
+		"security":           "Security",
+		"password.current":   "Current password",
+		"recovery.use":       "Choose a new password",
+		"recovery.create":    "Create key",
+		"key.save":           "Start using it",
+		"devices":            "Devices",
+		"devices.none":       "No device is signed in.",
+		"device.current":     "Opened this page",
+		"device.rename":      "Rename",
+		"device.name":        "Device name",
+		"device.out":         "Sign out",
+		"device.out.message": "Pitaya on that device will ask for your password again. The notes already there stay on it.",
+		"plan":               "Plan",
+		"plan.storage":       "Storage",
+		"plan.vaults":        "Vaults",
+		"plan.devices":       "Devices",
+		"out.button":         "Sign out of this page",
+		"out.fine":           "Pitaya stays signed in on your devices.",
+		"noscript":           "This page needs JavaScript, so that your password is protected before anything is sent. Turn it on and reload the page.",
+	},
+	"pt-BR": {
+		"title":              "Sua conta",
+		"loading":            "Abrindo sua conta",
+		"email":              "E-mail",
+		"password":           "Senha",
+		"sign.title":         "Entrar na sua conta",
+		"sign.message":       "Use o mesmo e-mail e a mesma senha do Pitaya.",
+		"sign.button":        "Entrar",
+		"other.title":        "Trocar de conta?",
+		"other.message":      "Este navegador está em outra conta. O Pitaya quer abrir:",
+		"other.button":       "Trocar",
+		"other.keep":         "Ficar nesta",
+		"profile":            "Perfil",
+		"photo":              "Foto",
+		"photo.change":       "Trocar foto",
+		"photo.remove":       "Remover",
+		"name":               "Nome",
+		"save":               "Salvar",
+		"email.change":       "Trocar e-mail",
+		"email.new":          "Novo e-mail",
+		"email.unverified":   "Este endereço ainda não foi confirmado.",
+		"email.resend":       "Enviar confirmação",
+		"email.password":     "Sua senha",
+		"security":           "Segurança",
+		"password.current":   "Senha atual",
+		"recovery.use":       "Escolher nova senha",
+		"recovery.create":    "Criar chave",
+		"key.save":           "Começar a usar",
+		"devices":            "Dispositivos",
+		"devices.none":       "Nenhum dispositivo conectado.",
+		"device.current":     "Abriu esta página",
+		"device.rename":      "Renomear",
+		"device.name":        "Nome do dispositivo",
+		"device.out":         "Desconectar",
+		"device.out.message": "O Pitaya desse dispositivo vai pedir sua senha de novo. As notas que já estão nele continuam lá.",
+		"plan":               "Plano",
+		"plan.storage":       "Armazenamento",
+		"plan.vaults":        "Cofres",
+		"plan.devices":       "Dispositivos",
+		"out.button":         "Sair desta página",
+		"out.fine":           "O Pitaya continua conectado nos seus dispositivos.",
+		"noscript":           "Esta página precisa de JavaScript para proteger sua senha antes de enviar qualquer coisa. Ative-o e recarregue a página.",
+	},
+}
+
+var accountMessages = map[string][]Message{
+	"en": {
+		{"invalid_credentials", "Wrong email or password."},
+		{"wrong_password", "Wrong password."},
+		{"too_many_attempts", "Too many attempts. Wait a little and try again."},
+		{"rate_limited", "Too many attempts. Wait a little and try again."},
+		{"server_busy", "The server is busy. Try again in a few seconds."},
+		{"invalid_input", "Check what you typed and try again."},
+		{"email_taken", "This email can't be used. Try another one."},
+		{"code_invalid", "The link from Pitaya is no longer valid. Sign in here, or open the page from Pitaya again."},
+		{"session_expired", "For your safety, this page closes after an hour. Sign in again to go on."},
+		{"image_invalid", "Choose a JPEG, PNG, GIF or WebP picture."},
+		{"image_large", "This picture is too large. Choose one of up to {size}."},
+		{"not_found", "That device is no longer there."},
+		{"password_changed", "Your password was changed."},
+		{"password_warning_opener", "All your other devices will ask for the new password. {device} stays signed in."},
+		{"password_warning", "Pitaya will ask for the new password on all your devices."},
+		{"password_legacy", "This account comes from an older version. Sign in once in Pitaya to update it, then change the password here."},
+		{"recovery_ready", "You have one. It opens your private vaults if you forget the password."},
+		{"recovery_missing", "You don't have one yet. Without it, a forgotten password closes your private vaults for good."},
+		{"recovery_later", "It is created in Pitaya, with your first private vault."},
+		{"recovery_only", "Your private vaults open only with the recovery key. Choose a new password with it to open them with the password again."},
+		{"recovery_create", "Create key"},
+		{"recovery_replace", "Create a new one"},
+		{"recovery_saved", "The new key is in use. The old one no longer works."},
+		{"keys_not_set_up", "This account has no private vault yet."},
+		{"other_tab", "This browser is now signed in to {email}. The page shows that account."},
+		{"offline", "Couldn't reach the server. Check your connection and try again."},
+		{"failed", "Something went wrong. Try again."},
+		{"saved", "Saved."},
+		{"changed", "Your email was changed."},
+		{"confirmation_sent", "Open the link we sent to {email}. Your email changes when you confirm it."},
+		{"verification_sent", "We sent a link to {email}."},
+		{"last_used", "Last used {when}"},
+		{"device_out", "Sign out {device}?"},
+		{"usage", "{used} of {limit}"},
+	},
+	"pt-BR": {
+		{"invalid_credentials", "E-mail ou senha incorretos."},
+		{"wrong_password", "Senha incorreta."},
+		{"too_many_attempts", "Muitas tentativas. Espere um pouco e tente de novo."},
+		{"rate_limited", "Muitas tentativas. Espere um pouco e tente de novo."},
+		{"server_busy", "O servidor está ocupado. Tente de novo em alguns segundos."},
+		{"invalid_input", "Confira o que você digitou e tente de novo."},
+		{"email_taken", "Não é possível usar este e-mail. Tente outro."},
+		{"code_invalid", "O link do Pitaya não vale mais. Entre por aqui ou abra a página de novo pelo Pitaya."},
+		{"session_expired", "Por segurança, esta página fecha depois de uma hora. Entre de novo para continuar."},
+		{"image_invalid", "Escolha uma imagem JPEG, PNG, GIF ou WebP."},
+		{"image_large", "Esta imagem é grande demais. Escolha uma de até {size}."},
+		{"not_found", "Esse dispositivo não está mais na lista."},
+		{"password_changed", "Sua senha foi trocada."},
+		{"password_warning_opener", "Todos os outros dispositivos vão pedir a senha nova. {device} continua conectado."},
+		{"password_warning", "O Pitaya vai pedir a senha nova em todos os seus dispositivos."},
+		{"password_legacy", "Esta conta vem de uma versão antiga. Entre uma vez pelo Pitaya para atualizá-la e depois troque a senha aqui."},
+		{"recovery_ready", "Você já tem uma. Ela abre seus cofres privados se você esquecer a senha."},
+		{"recovery_missing", "Você ainda não tem uma. Sem ela, esquecer a senha fecha seus cofres privados para sempre."},
+		{"recovery_later", "Ela é criada no Pitaya, com o seu primeiro cofre privado."},
+		{"recovery_only", "Seus cofres privados só abrem com a chave de recuperação. Escolha uma nova senha com ela para voltarem a abrir com a senha."},
+		{"recovery_create", "Criar chave"},
+		{"recovery_replace", "Criar outra"},
+		{"recovery_saved", "A chave nova está valendo. A antiga não serve mais."},
+		{"keys_not_set_up", "Esta conta ainda não tem um cofre privado."},
+		{"other_tab", "Este navegador agora está na conta {email}. A página mostra essa conta."},
+		{"offline", "Não foi possível falar com o servidor. Confira sua conexão e tente de novo."},
+		{"failed", "Algo deu errado. Tente de novo."},
+		{"saved", "Salvo."},
+		{"changed", "Seu e-mail foi trocado."},
+		{"confirmation_sent", "Abra o link que enviamos para {email}. O e-mail muda quando você confirmar."},
+		{"verification_sent", "Enviamos um link para {email}."},
+		{"last_used", "Último uso: {when}"},
+		{"device_out", "Desconectar {device}?"},
+		{"usage", "{used} de {limit}"},
+	},
+}
+
+type Account struct {
+	Lang           string
+	Host           string
+	Avatars        bool
+	Verification   bool
+	PasswordReset  bool
+	FirstAccount   bool
+	Registration   bool
+	Plan           bool
+	AvatarMaxBytes int64
+}
+
+func (p Account) T(key string) string {
+	return sharedText(accountStrings, p.Lang, key)
+}
+
+func (p Account) EmailCode() bool {
+	return p.Verification
+}
+
+func (p Account) Title() string {
+	return p.T("title")
+}
+
+func (p Account) Messages() []Message {
+	return slices.Concat(accountMessages[p.Lang], registerMessages[p.Lang], resetMessages[p.Lang])
+}
+
+func RenderAccount(w http.ResponseWriter, page Account) {
+	setPageHeaders(w, signInCSP)
+	w.WriteHeader(http.StatusOK)
+	if err := pageTemplates.ExecuteTemplate(w, "account", page); err != nil {
+		log.Error().Err(err).Str("page", "account").Msg("failed to render page")
+	}
+}

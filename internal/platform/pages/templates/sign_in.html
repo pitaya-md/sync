@@ -1,0 +1,50 @@
+{{define "sign-in"}}{{template "head" .}}
+<script src="/assets/v1/sign-in/sign-in.js" type="module"></script>
+</head>
+<body>
+<main class="page" data-sign-in data-return="{{.Request.RedirectURI}}" data-code-challenge="{{.Request.CodeChallenge}}" data-state="{{.Request.State}}" data-locale="{{.Lang}}">
+
+<section class="screen" data-view="sign-in"{{if ne .View "sign-in"}} hidden{{end}}>
+<img class="fruit" src="/assets/v1/logo.svg" alt="">
+<h1 tabindex="-1">{{.T "sign.title"}}</h1>
+<p>{{.DeviceLine}}</p>
+<form data-form="sign-in">
+<label class="field">{{.T "email"}}<input type="email" data-field="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label class="field">{{.T "password"}}<input type="password" data-field="password" autocomplete="current-password" required></label>
+<p class="error" data-error role="alert"></p>
+<div class="form-end"><button class="button quiet" type="button" data-reset-open>{{.T "forgot.link"}}</button><button class="button primary" type="submit" disabled>{{.T "sign.button"}}</button></div>
+</form>
+{{if .Registration}}<button class="button quiet" type="button" data-show="register">{{.T "register.link"}}</button>{{end}}
+</section>
+
+{{if .Registration}}<section class="screen" data-view="register"{{if ne .View "register"}} hidden{{end}}>
+<img class="fruit" src="/assets/v1/logo.svg" alt="">
+<h1 tabindex="-1">{{.T "register.title"}}</h1>
+{{if .FirstAccount}}<p>{{.T "register.first"}}</p>{{end}}
+<p>{{.DeviceLine}}</p>
+{{template "register-form" .}}
+</section>{{end}}
+
+{{template "register-code" .}}
+{{if eq .View "closed"}}<section class="screen" data-view="closed">
+{{template "closed" .}}
+</section>{{end}}
+
+{{template "reset" .}}
+<section class="screen" data-view="done" hidden>
+<span class="tile main">{{template "icon" "check"}}</span>
+<h1 tabindex="-1">{{.T "done.title"}}</h1>
+<p>{{.T "done.message"}}</p>
+<a class="button primary" data-open>{{.T "done.button"}}</a>
+<details class="more"><summary>{{.T "done.stuck"}}</summary>
+<label class="field">{{.T "done.code"}}<input type="text" data-code readonly data-select-on-focus></label>
+<p class="fine">{{.T "done.warning"}}</p>
+</details>
+</section>
+
+<noscript><p class="error">{{.T "noscript"}}</p></noscript>
+<div hidden>{{range .Messages}}<span data-message="{{.Code}}">{{.Text}}</span>{{end}}</div>
+<footer>{{.Host}}</footer>
+</main>
+</body>
+</html>{{end}}

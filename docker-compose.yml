@@ -1,0 +1,124 @@
+# Development stack. Production deployments use deploy/compose/docker-compose.yml.
+services:
+  migrate:
+    container_name: pitaya-sync-migrate
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["migrate", "up"]
+    environment:
+      PITAYA_DATABASE_URL: postgres://pitaya:pitaya@postgres:5432/pitaya_sync?sslmode=disable
+      PITAYA_STORAGE_BACKEND: local
+      PITAYA_STORAGE_ENDPOINT: s3:8333
+      PITAYA_STORAGE_ACCESS_KEY: minioadmin
+      PITAYA_STORAGE_SECRET_KEY: minioadmin
+      PITAYA_STORAGE_BUCKET: pitaya-snapshots
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  sync: &sync
+    container_name: pitaya-sync
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      PITAYA_SERVER_ENV: ${PITAYA_SERVER_ENV:-development}
+      PITAYA_DEPLOYMENT: cluster
+      PITAYA_PROTECTION: ${PITAYA_PROTECTION:-standard}
+      PITAYA_DATABASE_URL: postgres://pitaya:pitaya@postgres:5432/pitaya_sync?sslmode=disable
+      PITAYA_STORAGE_BACKEND: local
+      PITAYA_STORAGE_ENDPOINT: s3:8333
+      PITAYA_STORAGE_ACCESS_KEY: minioadmin
+      PITAYA_STORAGE_SECRET_KEY: minioadmin
+      PITAYA_STORAGE_BUCKET: pitaya-snapshots
+      PITAYA_AUTH_ACCESS_TOKEN_SECRET: ${PITAYA_AUTH_ACCESS_TOKEN_SECRET:-dev-only-change-this-token-secret-32}
+      PITAYA_AUTH_REGISTRATION_MODE: ${PITAYA_AUTH_REGISTRATION_MODE:-open}
+      PITAYA_SUBSCRIPTION_ENABLED: ${PITAYA_SUBSCRIPTION_ENABLED:-false}
+      PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY: ${PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY:-}
+      PITAYA_SUBSCRIPTION_STRIPE_PRICE_ID: ${PITAYA_SUBSCRIPTION_STRIPE_PRICE_ID:-}
+      PITAYA_SUBSCRIPTION_STRIPE_WEBHOOK_SECRET: ${PITAYA_SUBSCRIPTION_STRIPE_WEBHOOK_SECRET:-}
+      PITAYA_SUBSCRIPTION_CACHE_TTL: ${PITAYA_SUBSCRIPTION_CACHE_TTL:-60s}
+      PITAYA_SUBSCRIPTION_RENEWAL_GRACE: ${PITAYA_SUBSCRIPTION_RENEWAL_GRACE:-48h}
+      PITAYA_DEVOPS_DISCORD_WEBHOOK_URL: ${PITAYA_DEVOPS_DISCORD_WEBHOOK_URL:-}
+      PITAYA_DEVOPS_DISCORD_USERNAME: ${PITAYA_DEVOPS_DISCORD_USERNAME:-Pitaya DevOps}
+      PITAYA_DEVOPS_DISCORD_TIMEOUT: ${PITAYA_DEVOPS_DISCORD_TIMEOUT:-5s}
+      PITAYA_SERVER_PUBLIC_URL: ${PITAYA_SERVER_PUBLIC_URL:-http://localhost:8080}
+      PITAYA_TENANCY_MODE: ${PITAYA_TENANCY_MODE:-single}
+      PITAYA_VAULT_CREATION: ${PITAYA_VAULT_CREATION:-everyone}
+      PITAYA_FEATURES: ${PITAYA_FEATURES:-collab,avatars,guests,public_links,agents}
+      PITAYA_MAIL_DRIVER: ${PITAYA_MAIL_DRIVER:-log}
+      PITAYA_MAIL_RESEND_API_KEY: ${PITAYA_MAIL_RESEND_API_KEY:-}
+      PITAYA_MAIL_HOST: ${PITAYA_MAIL_HOST:-}
+      PITAYA_MAIL_PORT: ${PITAYA_MAIL_PORT:-587}
+      PITAYA_MAIL_USERNAME: ${PITAYA_MAIL_USERNAME:-}
+      PITAYA_MAIL_PASSWORD: ${PITAYA_MAIL_PASSWORD:-}
+      PITAYA_MAIL_FROM: ${PITAYA_MAIL_FROM:-Pitaya <no-reply@localhost>}
+      PITAYA_MAIL_TLS_MODE: ${PITAYA_MAIL_TLS_MODE:-starttls}
+      PITAYA_SERVER_DRAIN_DELAY: ${PITAYA_SERVER_DRAIN_DELAY:-0s}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: "0.50"
+  postgres:
+    container_name: pitaya-postgres
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pitaya
+      POSTGRES_PASSWORD: pitaya
+      POSTGRES_DB: pitaya_sync
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pitaya -d pitaya_sync"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    mem_limit: 256m
+    cpus: "0.50"
+
+  s3:
+    container_name: pitaya-s3
+    image: chrislusf/seaweedfs:4.48
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]
+    ports:
+      - "9000:8333"
+    volumes:
+      - s3data:/data
+      - ./deploy/local/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "8333"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    mem_limit: 256m
+    cpus: "0.50"
+
+  sync-replica:
+    <<: *sync
+    container_name: pitaya-sync-replica
+    profiles: ["replicas"]
+    ports:
+      - "8081:8080"
+
+  mailpit:
+    container_name: pitaya-mailpit
+    image: axllent/mailpit:v1.27
+    profiles: ["replicas"]
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    mem_limit: 64m
+
+volumes:
+  pgdata:
+  s3data:

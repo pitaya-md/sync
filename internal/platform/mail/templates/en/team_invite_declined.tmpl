@@ -1,0 +1,10 @@
+{{define "subject"}}{{.InviteeEmail}} declined your invite to "{{.TeamName}}"{{end}}
+{{define "text"}}Hi {{.DisplayName}},
+
+{{.InviteeEmail}} declined your invite to the team "{{.TeamName}}".
+
+You can send a new invite any time from the team members in Pitaya.{{end}}
+{{define "preheader"}}{{.InviteeEmail}} won't join "{{.TeamName}}" for now.{{end}}
+{{define "heading"}}Your invite was declined{{end}}
+{{define "body"}}<p style="margin:0">Hi {{.DisplayName}}, <strong>{{.InviteeEmail}}</strong> declined your invite to the team <strong>{{.TeamName}}</strong>.</p>{{end}}
+{{define "note"}}You can send a new invite any time from the team members in Pitaya.{{end}}
