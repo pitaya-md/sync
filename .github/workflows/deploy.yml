@@ -1,0 +1,55 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to put in production, for example 0.2.0
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      optional:
+        description: Skip the deploy when the deploy hook is not set
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+
+jobs:
+  deploy:
+    name: Render
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy the image of the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          INPUT: ${{ inputs.version }}
+          OPTIONAL: ${{ inputs.optional }}
+        run: |
+          version=${INPUT#v}
+          if [ -z "$HOOK" ]; then
+            if [ "$OPTIONAL" = true ]; then
+              echo "::warning::Production was not updated: the secret RENDER_DEPLOY_HOOK_URL is not set."
+              exit 0
+            fi
+            echo "::error::The secret RENDER_DEPLOY_HOOK_URL is not set."
+            exit 1
+          fi
+          if ! gh release view "v$version" > /dev/null; then
+            echo "::error::There is no release v$version."
+            exit 1
+          fi
+          image=$(jq -rn --arg image "ghcr.io/$GITHUB_REPOSITORY:$version" '$image | @uri')
+          curl -fsS --retry 3 -X POST -o /dev/null "$HOOK&imgURL=$image"
+          echo "Render accepted version $version. Follow the deploy in its dashboard." >> "$GITHUB_STEP_SUMMARY"

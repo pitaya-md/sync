@@ -80,7 +80,7 @@ sync/
   test/e2e/                    # Multi-instance E2E suite (build tag e2e) + run.sh
   deploy/local/                # Local S3 credentials
   docs/                        # api.md, configuration.md, self-hosting.md, sync-client-guide.md
-  render.yaml                  # Render Blueprint (free plan, Docker runtime, /health, deploy after checks pass)
+  render.yaml                  # Render Blueprint (free plan, released image, /ready)
   .env.example                 # Reference env for Render (Neon + R2 + Resend) and self-hosting
   sqlc.yaml                    # sqlc config
   docker-compose.yml           # PostgreSQL 16 + SeaweedFS S3 (cluster mode); `replicas` profile adds sync-replica + Mailpit
@@ -486,8 +486,11 @@ make test-e2e         # docker compose --profile replicas up postgres s3 mailpit
   groups/path access, keys, note shares) against a `single`-mode instance (:8083).
 - CI (`.github/workflows/ci.yml`): `gofmt -l`, `go vet` (including `e2e` and `integration` tags),
   `go test -race`, govulncheck; the `e2e` job runs the E2E suite, the integration tests and a
-  `migrate down 1` / `migrate up` round trip. Images are pushed after both jobs pass; there is no
-  deploy job (Render deploys after checks pass).
+  `migrate down 1` / `migrate up` round trip; the `image` job builds the image and publishes nothing.
+- Only `release.yml` publishes the image, for a version (started by hand on `main`, or by a `v*` tag).
+  `scripts/release-version.sh` refuses a version that is not newer than every tag. `deploy.yml` puts a
+  released version in production. A version with new migrations waits for a backup and a manual
+  `Deploy`, because an earlier binary does not start on a newer database. See Releasing in `README.md`.
 
 ## Config
 
