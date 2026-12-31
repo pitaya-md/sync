@@ -168,7 +168,7 @@ var accountMessages = map[string][]Message{
 		{"effect_passed", "Vaults that go to the owner of their team: {names}."},
 		{"effect_plan", "Your Dragon plan ends now. There is no automatic refund, and Stripe keeps the record of your payments."},
 		{"effect_rest", "The links to your published notes stop working. Your photo, devices, agent accesses, GitHub connection and public page are deleted."},
-		{"effect_others", "What you wrote in other people's vaults stays there, under \"Deleted account\"."},
+		{"effect_others", "What you wrote in other people's vaults stays there, without your name."},
 		{"effect_devices", "The notes on your devices stay there, and stop syncing."},
 	},
 	"pt-BR": {
@@ -228,7 +228,7 @@ var accountMessages = map[string][]Message{
 		{"effect_passed", "Cofres que passam para o dono do time: {names}."},
 		{"effect_plan", "Seu plano Dragon termina agora. Não há reembolso automático, e o Stripe guarda o registro dos seus pagamentos."},
 		{"effect_rest", "Os links das suas notas publicadas deixam de funcionar. Sua foto, dispositivos, acessos de agentes, conexão com o GitHub e página pública são excluídos."},
-		{"effect_others", "O que você escreveu nos cofres de outras pessoas continua lá, como \"Deleted account\"."},
+		{"effect_others", "O que você escreveu nos cofres de outras pessoas continua lá, sem o seu nome."},
 		{"effect_devices", "As notas nos seus dispositivos continuam lá e param de sincronizar."},
 	},
 }
