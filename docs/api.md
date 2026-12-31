@@ -479,8 +479,9 @@ device. Rate limited, and failed passwords count for the same lockout as `POST /
 ```
 
 `redirect_uri` is exactly `http://127.0.0.1:{port}/signed-in`, `http://[::1]:{port}/signed-in` (port
-1024 to 65535) or `pitaya://sign-in`. Nothing else is accepted, `localhost` included, and no setting
-adds an address.
+1024 to 65535), `pitaya://sign-in`, or an address that `PITAYA_AUTH_IDENTITY_REDIRECTS` lists. Nothing
+else is accepted. A code for a listed address only works at `POST /auth/v1/identity`, and a code for an
+app only at `POST /auth/v1/token`.
 
 **Response** `200`
 
@@ -527,6 +528,38 @@ Exchanges a code for a session and registers the device.
 | 409 | `device_conflict` | The device id belongs to another account | No |
 
 After `device_conflict`, generate a new `device_id` and send the same code again.
+
+### POST /auth/v1/identity
+
+Tells a website who signed in. The website opens `/sign-in` with its own address, which
+`PITAYA_AUTH_IDENTITY_REDIRECTS` must list, and exchanges the code from its own server. The answer has no
+token, opens no session, and registers no device, so it gives no access to vaults, notes, or the account.
+
+```json
+{
+  "code": "string",
+  "code_verifier": "43 to 128 characters of A-Z a-z 0-9 - . _ ~",
+  "redirect_uri": "the same address sent to authorize"
+}
+```
+
+**Response** `200`
+
+```json
+{
+  "user_id": "uuid",
+  "display_name": "string",
+  "avatar_url": "/avatars/v1/... or empty",
+  "email_verified": true
+}
+```
+
+| Status | Code | Condition | Code spent |
+|--------|------|-----------|------------|
+| 400 | `invalid_input` | A field is missing, or the address is not listed | No |
+| 400 | `code_invalid` | Unknown, expired or used code | |
+| 400 | `code_invalid` | `code_verifier` or `redirect_uri` does not match | Yes |
+| 404 | `feature_disabled` | No address is listed | No |
 
 ### POST /account/v1/page-link
 

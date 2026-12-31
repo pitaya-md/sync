@@ -129,3 +129,66 @@ func TestAuthorizeSharesTheLoginLockout(t *testing.T) {
 	assert.Equal(t, "too_many_attempts", decodeBody[map[string]any](t, rec)["code"])
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 }
+
+func TestWebsiteCodeGivesOnlyTheIdentity(t *testing.T) {
+	const website = "https://pitaya.example/marketplace/signed-in"
+	c := newProtectedStack(t, map[string]string{"PITAYA_PROTECTION": "off", "PITAYA_AUTH_IDENTITY_REDIRECTS": website})
+	c.session("lia@example.com")
+	codeFor := func(redirect string) string {
+		body := authorizeBody("lia@example.com", "password123")
+		body["redirect_uri"] = redirect
+		rec := c.json(http.MethodPost, "/auth/v1/authorize", body, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeBody[map[string]any](t, rec)["code"].(string)
+	}
+	identify := func(code, redirect string) (int, map[string]any) {
+		rec := c.json(http.MethodPost, "/auth/v1/identity", map[string]string{
+			"code": code, "code_verifier": signInVerifier, "redirect_uri": redirect,
+		}, nil)
+		return rec.Code, decodeBody[map[string]any](t, rec)
+	}
+	session := func(code, redirect string) (int, any) {
+		body := exchangeBody(code)
+		body["redirect_uri"] = redirect
+		rec := c.json(http.MethodPost, "/auth/v1/token", body, nil)
+		return rec.Code, decodeBody[map[string]any](t, rec)["code"]
+	}
+
+	code := codeFor(website)
+	status, refusal := session(code, website)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "invalid_input", refusal)
+	status, identity := identify(code, website)
+	require.Equal(t, http.StatusOK, status)
+	assert.NotEmpty(t, identity["user_id"])
+	delete(identity, "user_id")
+	assert.Equal(t, map[string]any{"display_name": "Test", "avatar_url": "", "email_verified": false}, identity)
+	status, body := identify(code, website)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "code_invalid", body["code"])
+
+	status, refusal = session(codeFor(website), signInRedirect)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "code_invalid", refusal)
+
+	appCode := codeFor(signInRedirect)
+	status, body = identify(appCode, signInRedirect)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "invalid_input", body["code"])
+	status, body = identify(appCode, website)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, "code_invalid", body["code"])
+
+	other := authorizeBody("lia@example.com", "password123")
+	other["redirect_uri"] = website + "/other"
+	assert.Equal(t, http.StatusBadRequest, c.json(http.MethodPost, "/auth/v1/authorize", other, nil).Code)
+}
+
+func TestIdentityIsOffUnlessAWebsiteIsAllowed(t *testing.T) {
+	c := newProtectedStack(t, map[string]string{"PITAYA_PROTECTION": "off"})
+	rec := c.json(http.MethodPost, "/auth/v1/identity", map[string]string{
+		"code": "code", "code_verifier": signInVerifier, "redirect_uri": signInRedirect,
+	}, nil)
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Equal(t, "feature_disabled", decodeBody[map[string]any](t, rec)["code"])
+}

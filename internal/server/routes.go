@@ -121,6 +121,7 @@ func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler 
 		r.With(sensitive).Post("/login", h.auth.Login)
 		r.With(sensitive).Post("/authorize", h.auth.Authorize)
 		r.Post("/token", h.auth.Exchange)
+		r.Post("/identity", h.auth.Identify)
 		r.Post("/token/refresh", h.auth.Refresh)
 		r.With(agents, sensitive).Post("/agent-token", h.agent.Exchange)
 	})
