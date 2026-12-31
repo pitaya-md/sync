@@ -549,6 +549,8 @@ offer the page until the server announces `features.account_page`.
 `{server}/account#forgot` opens the forgotten password, also in a browser that is signed in to the page.
 `#forgot=<email>`, percent-encoded, fills the email in.
 
+`{server}/account#delete` opens the deletion of the account, with `return_to` for the way back.
+
 `{server}/account#register` opens the sign-up, for a site that links to it. The person needs no app: the
 page asks for the code of the email when the server needs it, creates the account with
 `POST /auth/v1/register` (`kdf_salt` only) and signs in to itself. A browser
