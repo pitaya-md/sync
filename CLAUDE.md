@@ -510,8 +510,9 @@ make test-e2e         # docker compose --profile replicas up postgres s3 mailpit
   `migrate down 1` / `migrate up` round trip; the `image` job builds the image and publishes nothing.
 - Only `release.yml` publishes the image, for a version (started by hand on `main`, or by a `v*` tag).
   `scripts/release-version.sh` refuses a version that is not newer than every tag. `deploy.yml` puts a
-  released version in production. A version with new migrations waits for a backup and a manual
-  `Deploy`, because an earlier binary does not start on a newer database. See Releasing in `README.md`.
+  released version in production, and only it moves the image tag `production`, which Render follows. A
+  version with new migrations waits for a backup and a manual `Deploy`, because an earlier binary does
+  not start on a newer database. See Releasing in `README.md`.
 
 ## Config
 
