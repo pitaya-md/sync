@@ -610,6 +610,8 @@ from the event body or its date. When Stripe does not answer, the stored state s
 returns `500`, so Stripe sends it again. The end of another subscription never changes the current one.
 Checkout returns the page that is still open instead of a second one, and `409 already_subscribed`
 while a subscription lives. Its return addresses must be on `PITAYA_SERVER_SITE_URL`.
+Checkout takes only cards: Stripe activates a subscription before a slower method, such as boleto, is paid.
+Adaptive Pricing stays off, because the price has its own currencies.
 
 The website shows the plan through `/account/web/billing*`. Prices come from Stripe and are never in the code.
 Reading the plan takes no lock, because a change holds the row while Stripe answers. A refund is made by hand

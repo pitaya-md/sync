@@ -116,6 +116,8 @@ func TestCreateSubscriptionCheckout(t *testing.T) {
 	assert.Equal(t, "https://app.pitaya.local/settings", *api.checkoutParams.CancelURL)
 	assert.Equal(t, "https://app.pitaya.local/settings?checkout=success", *api.checkoutParams.SuccessURL)
 	assert.Equal(t, "local-subscription-id", *api.checkoutParams.ClientReferenceID)
+	assert.Equal(t, []*string{stripe.String("card")}, api.checkoutParams.PaymentMethodTypes)
+	assert.False(t, *api.checkoutParams.AdaptivePricing.Enabled)
 	assert.Equal(t, "cus_123", *api.checkoutParams.Customer)
 	assert.Equal(t, string(stripe.CheckoutSessionModeSubscription), *api.checkoutParams.Mode)
 	require.Len(t, api.checkoutParams.LineItems, 1)

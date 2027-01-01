@@ -207,8 +207,8 @@ the driver is not `none`). Setting either to `true` with `PITAYA_MAIL_DRIVER=non
   `openssl rand -hex 32`.
 - `PITAYA_CORS_ALLOW_CREDENTIALS=true` with `PITAYA_CORS_ALLOWED_ORIGINS=*` fails boot.
 - In production (`PITAYA_SERVER_ENV=production`): the development database URL, fake repositories
-  and a `localhost` public URL are rejected; subscriptions require the three Stripe values; the
-  Discord webhook must be a `https://discord.com/api/webhooks/` URL.
+  and a `localhost` public URL are rejected; subscriptions require the three Stripe values
+  and `PITAYA_SERVER_SITE_URL`; the Discord webhook must be a `https://discord.com/api/webhooks/` URL.
 - Remote storage (`r2`, `s3`) requires credentials and an existing bucket. R2 endpoints must end
   with `.r2.cloudflarestorage.com`, use SSL, and region `auto` or `us-east-1`.
 

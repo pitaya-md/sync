@@ -286,7 +286,12 @@ func TestLoadAcceptsProductionSubscriptionSecrets(t *testing.T) {
 	t.Setenv("PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY", "sk_test_123")
 	t.Setenv("PITAYA_SUBSCRIPTION_STRIPE_PRICE_ID", "price_123")
 	t.Setenv("PITAYA_SUBSCRIPTION_STRIPE_WEBHOOK_SECRET", "whsec_123")
+	t.Setenv("PITAYA_SERVER_SITE_URL", "")
 
+	_, err := Load()
+	require.ErrorContains(t, err, "PITAYA_SERVER_SITE_URL")
+
+	t.Setenv("PITAYA_SERVER_SITE_URL", "https://example.com")
 	cfg, err := Load()
 
 	require.NoError(t, err)
