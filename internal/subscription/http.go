@@ -178,13 +178,14 @@ func (h *Handler) HandleWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s WebhookSecurity) ConstructEvent(r *http.Request, rawBody []byte) (stripe.Event, error) {
-	if strings.TrimSpace(s.StripeWebhookSecret) == "" {
+	secret := strings.TrimSpace(s.StripeWebhookSecret)
+	if secret == "" {
 		return stripe.Event{}, webhook.ErrNotSigned
 	}
 	return webhook.ConstructEventWithOptions(
 		rawBody,
 		r.Header.Get("Stripe-Signature"),
-		s.StripeWebhookSecret,
+		secret,
 		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true},
 	)
 }

@@ -423,6 +423,9 @@ func (cfg *Config) Validate() error {
 			if cfg.Subscription.StripeWebhookSecret == "" {
 				return fmt.Errorf("production subscription stripe webhook secret is required when subscription is enabled")
 			}
+			if cfg.Server.SiteURL == "" {
+				return fmt.Errorf("PITAYA_SERVER_SITE_URL is required when subscription is enabled")
+			}
 		}
 		if cfg.DevOps.DiscordWebhookURL != "" && !strings.HasPrefix(cfg.DevOps.DiscordWebhookURL, "https://discord.com/api/webhooks/") {
 			return fmt.Errorf("production discord webhook url must use https://discord.com/api/webhooks/")

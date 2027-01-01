@@ -310,7 +310,8 @@ Serve the page over HTTPS outside a private network. Behind a proxy, do not repl
   to a collector or backend you operate. Logs stay on stderr either way.
 - Subscriptions stay disabled (`PITAYA_SUBSCRIPTION_ENABLED=false`) for normal self-hosting. When
   enabled, production startup requires the Stripe secret key, price ID and webhook secret, and
-  accounts start on the Free plan and can sync within that plan's ceilings. Dragon raises those ceilings.
+  `PITAYA_SERVER_SITE_URL`, where people return after a payment. Checkout takes only cards, because
+  Stripe activates a subscription before a slower method, such as boleto, is paid. Accounts start on the Free plan and can sync within that plan's ceilings. Dragon raises those ceilings.
 - `PITAYA_DEVOPS_DISCORD_WEBHOOK_URL` sends account, device reuse, checkout and subscription
   events to Discord. Messages include user IDs, email addresses and billing metadata, so use a
   private channel and rotate the webhook if it is exposed. Delivery failures are logged and never
