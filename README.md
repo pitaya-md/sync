@@ -15,6 +15,10 @@ Pitaya follow the idea of open source self hosting, so you can deploy the sync s
 
 ### Installation
 
+To run your own server, follow [Docker Compose](docs/self-hosting.md#docker-compose) in the self-hosting
+guide. The steps below are only for development: the `docker-compose.yml` at the root has known passwords
+and must not hold real notes.
+
 First, you need to clone this repository and navigate to the sync directory:
 
 ```bash
@@ -88,7 +92,8 @@ R2 for encrypted snapshots and Resend for email. [`render.yaml`](render.yaml) is
 Blueprint, [`.env.example`](.env.example) lists every value it needs, and
 [docs/self-hosting.md](docs/self-hosting.md) walks through the setup step by step.
 
-The same image runs anywhere Docker does (`ghcr.io/pitaya-md/sync`). A single box on a private
+The same image runs anywhere Docker does (`ghcr.io/pitaya-md/sync`), and
+[`deploy/compose`](deploy/compose/docker-compose.yml) brings it up with its database and storage. A single box on a private
 network only needs `PITAYA_DEPLOYMENT=single` and a PostgreSQL database; several replicas behind a
 load balancer use `PITAYA_DEPLOYMENT=cluster`. Both setups are covered in
 [docs/self-hosting.md](docs/self-hosting.md), and every variable is documented in

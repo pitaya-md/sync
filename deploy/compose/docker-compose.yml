@@ -8,7 +8,7 @@ services:
     secrets:
       - postgres_password
     volumes:
-      - pgdata:/var/lib/postgresql
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pitaya -d pitaya_sync"]
       interval: 5s
@@ -39,6 +39,7 @@ services:
       PITAYA_DEPLOYMENT: single
       PITAYA_DATABASE_URL_FILE: /run/secrets/database_url
       PITAYA_AUTH_ACCESS_TOKEN_SECRET_FILE: /run/secrets/token_secret
+      PITAYA_VAULT_KEY_SECRET: ${PITAYA_VAULT_KEY_SECRET:?set PITAYA_VAULT_KEY_SECRET}
       PITAYA_STORAGE_BACKEND: local
       PITAYA_STORAGE_ENDPOINT: s3:8333
       PITAYA_STORAGE_ACCESS_KEY_FILE: /run/secrets/storage_access_key
@@ -68,6 +69,7 @@ services:
       PITAYA_MAIL_DRIVER: none
       PITAYA_DATABASE_URL_FILE: /run/secrets/database_url
       PITAYA_AUTH_ACCESS_TOKEN_SECRET_FILE: /run/secrets/token_secret
+      PITAYA_VAULT_KEY_SECRET: ${PITAYA_VAULT_KEY_SECRET:?set PITAYA_VAULT_KEY_SECRET}
       PITAYA_STORAGE_BACKEND: local
       PITAYA_STORAGE_ENDPOINT: s3:8333
       PITAYA_STORAGE_ACCESS_KEY_FILE: /run/secrets/storage_access_key

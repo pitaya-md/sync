@@ -22,6 +22,7 @@ func TestInitWritesEnvAndRefusesOverwrite(t *testing.T) {
 	text := string(data)
 	assert.Contains(t, text, "PITAYA_SERVER_PUBLIC_URL=https://sync.example.com")
 	assert.Contains(t, text, "PITAYA_AUTH_ACCESS_TOKEN_SECRET=")
+	assert.Regexp(t, `(?m)^PITAYA_VAULT_KEY_SECRET=[0-9a-f]{64}$`, text)
 	assert.Contains(t, text, "POSTGRES_PASSWORD=")
 	assert.Contains(t, text, "PITAYA_STORAGE_ACCESS_KEY=")
 	assert.NotContains(t, text, "PITAYA_AUTH_ACCESS_TOKEN_SECRET=\n")
