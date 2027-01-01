@@ -51,6 +51,11 @@ func initCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return exitCheck
 	}
+	vaultKey, err := randomHex(32)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitCheck
+	}
 	dbPassword, err := randomHex(16)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -70,6 +75,7 @@ func initCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"PITAYA_IMAGE_TAG=latest",
 		"PITAYA_SERVER_PUBLIC_URL=" + publicURL,
 		"PITAYA_AUTH_ACCESS_TOKEN_SECRET=" + token,
+		"PITAYA_VAULT_KEY_SECRET=" + vaultKey,
 		"POSTGRES_PASSWORD=" + dbPassword,
 		"PITAYA_DATABASE_URL=postgres://pitaya:" + dbPassword + "@postgres:5432/pitaya_sync?sslmode=disable",
 		"PITAYA_STORAGE_ACCESS_KEY=" + accessKey,
