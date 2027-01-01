@@ -143,7 +143,7 @@ docker compose -f deploy/compose/docker-compose.yml --env-file .env exec sync pi
 ```
 
 `init` generates the token secret, the vault key secret, the Postgres password and the storage keys. The
-line with `openssl` is for version 0.1.0, whose `init` does not write the vault key secret. `init` refuses to
+line with `openssl` is for versions up to 0.2.0, whose `init` does not write the vault key secret. `init` refuses to
 overwrite an existing `.env` unless you pass `--force`; never do that on a server in use, because it
 replaces every secret. Pin `PITAYA_IMAGE_TAG` to a released version before exposing the server. The public
 URL must be the address that other devices use: the server does not start with `http://localhost`.
