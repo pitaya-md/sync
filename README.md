@@ -211,9 +211,10 @@ Only a release publishes the image and updates production. Pull requests and `ma
 A test version, such as `0.2.0-rc.1`, never becomes `latest` and never goes to production by itself.
 
 `Deploy` also puts an earlier version back, when both have the same migrations. Otherwise, release a
-fix (see [Updating](docs/self-hosting.md#updating)). It calls the Render deploy hook in the secret
-`RENDER_DEPLOY_HOOK_URL`, for a service whose source is `ghcr.io/pitaya-md/sync:latest`. Any other
-deploy of that service, such as after a change of a variable, uses `latest` again.
+fix (see [Updating](docs/self-hosting.md#updating)). It moves the tag `production` of the image to the
+version, then calls the Render deploy hook in the secret `RENDER_DEPLOY_HOOK_URL`. The source of that
+service is `ghcr.io/pitaya-md/sync:production`, never `latest`: Render also deploys when a variable
+changes, and `latest` would then bring a new version, with its migrations, without a backup.
 
 ## License
 
