@@ -378,3 +378,39 @@ func TestDeviceMiddleware_InvalidUUID(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
+
+func TestARotatedTokenDoesNotOpenASessionThatEnded(t *testing.T) {
+	const email, password = "lia@example.com", "password123"
+	cases := map[string]func(c *stackClient, ended, other map[string]string) int{
+		"signed out": func(c *stackClient, ended, _ map[string]string) int {
+			return c.json(http.MethodPost, "/auth/v1/logout", map[string]any{}, ended).Code
+		},
+		"password changed on another device": func(c *stackClient, _, other map[string]string) int {
+			return c.json(http.MethodPut, "/account/v1/me/password", map[string]string{
+				"current_password": password, "new_password": "another password", "kdf_salt": "AAAAAAAAAAAAAAAAAAAAAA==",
+			}, other).Code
+		},
+	}
+	for name, end := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := newProtectedStack(t, map[string]string{"PITAYA_PROTECTION": "off"})
+			other := c.session(email)
+			deviceID := uuid.NewString()
+			login := decodeBody[map[string]any](t, c.json(http.MethodPost, "/auth/v1/login", map[string]string{
+				"email": email, "password": password, "device_id": deviceID, "device_name": "Laptop", "device_type": "linux",
+			}, nil))
+			refresh := func() *httptest.ResponseRecorder {
+				return c.json(http.MethodPost, "/auth/v1/token/refresh", map[string]any{"refresh_token": login["refresh_token"]}, nil)
+			}
+			require.Equal(t, http.StatusOK, refresh().Code)
+			require.Equal(t, http.StatusOK, refresh().Code, "a retry while the session is open")
+
+			ended := map[string]string{"Authorization": "Bearer " + login["access_token"].(string), "X-Device-ID": deviceID}
+			require.Less(t, end(c, ended, other), 300)
+
+			rec := refresh()
+			assert.Equal(t, http.StatusUnauthorized, rec.Code)
+			assert.Equal(t, "token_reuse", decodeBody[map[string]any](t, rec)["code"])
+		})
+	}
+}

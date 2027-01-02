@@ -216,6 +216,16 @@ func TestRefreshTokenRotationRecordsTimestamp(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, stored.Revoked)
 	require.NotNil(t, stored.RotatedAt)
+
+	active, err := tokens.FamilyIsActive(ctx, token.FamilyID)
+	require.NoError(t, err)
+	assert.False(t, active)
+	next := *token
+	next.ID, next.TokenHash = uuid.New(), uuid.NewString()
+	require.NoError(t, tokens.Create(ctx, &next))
+	active, err = tokens.FamilyIsActive(ctx, token.FamilyID)
+	require.NoError(t, err)
+	assert.True(t, active)
 }
 
 func TestTwoRetriesOfALostRefreshKeepTheSession(t *testing.T) {
