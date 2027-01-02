@@ -240,6 +240,12 @@ func TestAuthHandler_Refresh_ReuseDetection(t *testing.T) {
 		"refresh_token": refreshToken,
 	})
 	assert.Equal(t, http.StatusOK, rec.Code)
+	var first stringFields
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&first))
+	rec = doRequest(h, "POST", "/auth/v1/token/refresh", map[string]string{
+		"refresh_token": first["refresh_token"],
+	})
+	assert.Equal(t, http.StatusOK, rec.Code)
 	h.refreshTokens.AgeRotations(time.Minute)
 
 	rec = doRequest(h, "POST", "/auth/v1/token/refresh", map[string]string{

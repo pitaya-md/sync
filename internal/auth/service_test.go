@@ -368,31 +368,69 @@ func TestRefresh_RotationChain(t *testing.T) {
 }
 
 func TestRefresh_ReuseDetection(t *testing.T) {
+	ctx := context.Background()
 	uc, _, _, refreshTokens := newTestAuthService()
+	first := signIn(t, uc)
 
-	_, err := uc.Register(context.Background(), auth.RegisterInput{
-		Email:    "test@example.com",
-		Password: "password123",
-	})
+	second, err := uc.Refresh(ctx, auth.RefreshInput{RefreshToken: first})
 	require.NoError(t, err)
-
-	loginOut, err := uc.Login(context.Background(), auth.LoginInput{
-		Email:    "test@example.com",
-		Password: "password123",
-		DeviceID: uuid.New(),
-	})
-	require.NoError(t, err)
-
-	_, err = uc.Refresh(context.Background(), auth.RefreshInput{
-		RefreshToken: loginOut.RefreshToken,
-	})
+	_, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: second.RefreshToken})
 	require.NoError(t, err)
 	refreshTokens.AgeRotations(time.Minute)
 
-	_, err = uc.Refresh(context.Background(), auth.RefreshInput{
-		RefreshToken: loginOut.RefreshToken,
-	})
+	_, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: first})
 	assert.ErrorIs(t, err, domain.ErrTokenReuseDetected)
+}
+
+func TestRefresh_ALostAnswerDoesNotEndTheSession(t *testing.T) {
+	ctx := context.Background()
+	uc, _, _, refreshTokens := newTestAuthService()
+	known := signIn(t, uc)
+
+	var lost []string
+	for range 2 {
+		answer, err := uc.Refresh(ctx, auth.RefreshInput{RefreshToken: known})
+		require.NoError(t, err)
+		lost = append(lost, answer.RefreshToken)
+		refreshTokens.AgeRotations(time.Hour)
+	}
+	received, err := uc.Refresh(ctx, auth.RefreshInput{RefreshToken: known})
+	require.NoError(t, err)
+	received, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: received.RefreshToken})
+	require.NoError(t, err)
+
+	_, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: lost[1]})
+	assert.ErrorIs(t, err, domain.ErrTokenReuseDetected, "a replaced token is no longer good")
+	_, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: received.RefreshToken})
+	assert.ErrorIs(t, err, domain.ErrTokenReuseDetected, "two holders of one session end it")
+}
+
+func TestRefresh_AnOldTokenDoesNotOpenASessionThatEnded(t *testing.T) {
+	for _, age := range []time.Duration{0, time.Minute} {
+		ctx := context.Background()
+		uc, _, _, refreshTokens := newTestAuthService()
+		_, err := uc.Register(ctx, auth.RegisterInput{Email: "test@example.com", Password: "password123"})
+		require.NoError(t, err)
+		deviceID := uuid.New()
+		login, err := uc.Login(ctx, auth.LoginInput{Email: "test@example.com", Password: "password123", DeviceID: deviceID})
+		require.NoError(t, err)
+		_, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: login.RefreshToken})
+		require.NoError(t, err)
+		refreshTokens.AgeRotations(age)
+
+		require.NoError(t, uc.Logout(ctx, auth.LogoutInput{UserID: login.User.ID, DeviceID: deviceID}))
+		_, err = uc.Refresh(ctx, auth.RefreshInput{RefreshToken: login.RefreshToken})
+		assert.ErrorIs(t, err, domain.ErrTokenReuseDetected)
+	}
+}
+
+func signIn(t *testing.T, uc *auth.Service) string {
+	t.Helper()
+	_, err := uc.Register(context.Background(), auth.RegisterInput{Email: "test@example.com", Password: "password123"})
+	require.NoError(t, err)
+	login, err := uc.Login(context.Background(), auth.LoginInput{Email: "test@example.com", Password: "password123", DeviceID: uuid.New()})
+	require.NoError(t, err)
+	return login.RefreshToken
 }
 
 func TestRefresh_RetryWithinGraceWindowDoesNotRevokeFamily(t *testing.T) {

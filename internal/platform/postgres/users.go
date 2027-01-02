@@ -383,6 +383,19 @@ func (r *RefreshTokenRepository) RevokeIfActive(ctx context.Context, id uuid.UUI
 	return n == 1, mapError(err)
 }
 
+func (r *RefreshTokenRepository) FamilyIsActive(ctx context.Context, familyID uuid.UUID) (bool, error) {
+	active, err := r.q(ctx).RefreshTokenFamilyIsActive(ctx, familyID)
+	return active, mapError(err)
+}
+
+func (r *RefreshTokenRepository) RevokeUnusedSuccessors(ctx context.Context, rotated *domain.RefreshToken) (bool, error) {
+	if _, err := r.q(ctx).LockRefreshToken(ctx, rotated.ID); err != nil {
+		return false, mapError(err)
+	}
+	n, err := r.q(ctx).RevokeUnusedSuccessors(ctx, db.RevokeUnusedSuccessorsParams{FamilyID: rotated.FamilyID, RotatedAt: rotated.RotatedAt})
+	return n > 0, mapError(err)
+}
+
 func (r *RefreshTokenRepository) RevokeByFamilyID(ctx context.Context, familyID uuid.UUID) error {
 	return mapError(r.q(ctx).RevokeRefreshTokenFamily(ctx, familyID))
 }

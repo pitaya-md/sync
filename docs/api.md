@@ -701,7 +701,9 @@ without `PITAYA_GITHUB_CLIENT_ID` answers `404 feature_disabled` here and on `/a
 Rotation happens in one transaction: the presented token is consumed and a new one is issued.
 Presenting the same refresh token again within 30 seconds of its rotation (for example a retry
 after a lost response, or two tabs racing) returns a fresh pair instead of triggering reuse
-detection. After that window a rotated token counts as reuse.
+detection. After that window, it returns a fresh pair only while nobody used the token that replaced
+it, because that means that the answer was lost: the unused replacement is then revoked. Otherwise a
+rotated token counts as reuse.
 
 **Errors**
 

@@ -67,6 +67,38 @@ func (r *RefreshTokenRepository) RevokeIfActive(_ context.Context, id uuid.UUID)
 	return true, nil
 }
 
+func (r *RefreshTokenRepository) FamilyIsActive(_ context.Context, familyID uuid.UUID) (bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, token := range r.tokens {
+		if token.FamilyID == familyID && !token.Revoked {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r *RefreshTokenRepository) RevokeUnusedSuccessors(_ context.Context, rotated *domain.RefreshToken) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var unused []*domain.RefreshToken
+	for _, token := range r.tokens {
+		if token.FamilyID != rotated.FamilyID {
+			continue
+		}
+		if token.RotatedAt != nil && token.RotatedAt.After(*rotated.RotatedAt) {
+			return false, nil
+		}
+		if !token.Revoked {
+			unused = append(unused, token)
+		}
+	}
+	for _, token := range unused {
+		token.Revoked = true
+	}
+	return len(unused) > 0, nil
+}
+
 func (r *RefreshTokenRepository) RevokeByFamilyID(_ context.Context, familyID uuid.UUID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
