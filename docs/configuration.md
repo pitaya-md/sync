@@ -209,6 +209,8 @@ the driver is not `none`). Setting either to `true` with `PITAYA_MAIL_DRIVER=non
 - In production (`PITAYA_SERVER_ENV=production`): the development database URL, fake repositories
   and a `localhost` public URL are rejected; subscriptions require the three Stripe values
   and `PITAYA_SERVER_SITE_URL`; the Discord webhook must be a `https://discord.com/api/webhooks/` URL.
+- `disk` keeps the blobs in a folder and uses no other storage variable. With `cluster`, every replica must
+  share that folder.
 - Remote storage (`r2`, `s3`) requires credentials and an existing bucket. R2 endpoints must end
   with `.r2.cloudflarestorage.com`, use SSL, and region `auto` or `us-east-1`.
 
@@ -274,7 +276,8 @@ the default comes from `PITAYA_DEPLOYMENT` or `PITAYA_PROTECTION` as listed abov
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PITAYA_STORAGE_BACKEND` | `local` | `local` (SeaweedFS/MinIO, creates the bucket), `r2` or `s3` |
+| `PITAYA_STORAGE_BACKEND` | `local` | `local` (SeaweedFS/MinIO, creates the bucket), `disk`, `r2` or `s3` |
+| `PITAYA_STORAGE_PATH` | | Full path of the folder that holds the blobs, required for `disk`. In a container it must be a volume |
 | `PITAYA_STORAGE_ENDPOINT` | `localhost:9000` (local) | S3 API endpoint; a scheme sets SSL |
 | `PITAYA_STORAGE_ACCESS_KEY` / `_SECRET_KEY` | `minioadmin` (local) | Credentials, required for `r2`/`s3` |
 | `PITAYA_STORAGE_BUCKET` | `pitaya-snapshots` | Snapshot bucket |

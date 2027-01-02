@@ -27,6 +27,7 @@ var (
 	ErrSubscriptionExpired  = errors.New("subscription expired")
 	ErrAlreadySubscribed    = errors.New("already subscribed")
 	ErrQuotaExceeded        = errors.New("storage quota exceeded")
+	ErrStorageFull          = errors.New("the disk of the server is full")
 	ErrFeatureDisabled      = errors.New("feature disabled")
 	ErrDomainNotAllowed     = errors.New("email domain not allowed")
 	ErrPublicLinksDisabled  = errors.New("public links disabled for this vault")

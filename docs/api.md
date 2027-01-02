@@ -152,6 +152,7 @@ downloads, batch responses and SSE are never compressed.
 | 500 | `internal_error` | Unexpected server error |
 | 503 | `server_busy` | Concurrency cap reached; retry after `Retry-After` |
 | 507 | `quota_exceeded` | Storage quota exceeded (plan ceiling or multi-tenant vault quota) |
+| 507 | `storage_full` | The disk of a server with `disk` storage is full; retry after its owner frees space |
 
 ---
 

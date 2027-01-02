@@ -11,9 +11,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pitaya-md/sync/internal/doctor"
+	"github.com/pitaya-md/sync/internal/platform/blobs"
 	"github.com/pitaya-md/sync/internal/platform/config"
 	"github.com/pitaya-md/sync/internal/platform/postgres"
-	"github.com/pitaya-md/sync/internal/platform/s3"
 	"github.com/pitaya-md/sync/internal/server"
 	"github.com/pitaya-md/sync/internal/vaultcheck"
 	"github.com/rs/zerolog"
@@ -232,7 +232,7 @@ func vaultCheckCommand(args []string, stdout, stderr io.Writer) int {
 		return exitCheck
 	}
 	defer pool.Close()
-	blobs, err := s3.NewBlobStorage(ctx, cfg.S3)
+	storage, err := blobs.Open(ctx, cfg.S3)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitCheck
@@ -241,7 +241,7 @@ func vaultCheckCommand(args []string, stdout, stderr io.Writer) int {
 		Vaults:    postgres.NewVaultRepository(pool),
 		Latest:    postgres.NewFileLatestRepository(pool),
 		Snapshots: postgres.NewFileSnapshotRepository(pool),
-		Blobs:     blobs,
+		Blobs:     storage,
 	}).Run(ctx, vaultID)
 	if asJSON {
 		if err := json.NewEncoder(stdout).Encode(results); err != nil {

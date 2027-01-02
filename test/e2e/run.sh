@@ -42,8 +42,9 @@ port_a=${PITAYA_E2E_PORT:-8080}
 port_b=$((port_a + 1))
 port_minimal=$((port_a + 2))
 port_single=$((port_a + 3))
+port_disk=$((port_a + 4))
 
-for port in "$port_a" "$port_b" "$port_minimal" "$port_single"; do
+for port in "$port_a" "$port_b" "$port_minimal" "$port_single" "$port_disk"; do
 	if curl -sf "http://127.0.0.1:$port/health" >/dev/null; then
 		echo "port $port is already serving; stop the running sync server first"
 		exit 1
@@ -68,14 +69,17 @@ start b "$port_b" $smtp
 start minimal "$port_minimal" PITAYA_MAIL_DRIVER=none PITAYA_TENANCY_MODE=multi PITAYA_FEATURES=
 start single "$port_single" PITAYA_DEPLOYMENT=single PITAYA_DATABASE_MIGRATE_ON_START=true $smtp
 
-for port in "$port_a" "$port_b" "$port_minimal" "$port_single"; do
-	tries=0
-	until curl -sf "http://127.0.0.1:$port/ready" >/dev/null; do
-		tries=$((tries + 1))
-		[ "$tries" -lt 60 ] || { echo "instance on :$port not ready"; exit 1; }
-		sleep 0.5
+wait_ready() {
+	for port in "$@"; do
+		tries=0
+		until curl -sf "http://127.0.0.1:$port/ready" >/dev/null; do
+			tries=$((tries + 1))
+			[ "$tries" -lt 60 ] || { echo "instance on :$port not ready"; exit 1; }
+			sleep 0.5
+		done
 	done
-done
+}
+wait_ready "$port_a" "$port_b" "$port_minimal" "$port_single"
 
 cd "$root"
 PITAYA_E2E_URL_A="http://127.0.0.1:$port_a" \
@@ -89,3 +93,17 @@ PITAYA_E2E_URL_A="$single" \
 	PITAYA_E2E_URL_B="$single" \
 	PITAYA_E2E_URL_MINIMAL="http://127.0.0.1:$port_minimal" \
 	go test -tags e2e ./test/e2e/... -count=1 -race -v -run 'TestSyncContracts|TestGuestScope|TestGroupsAndPathAccess|TestKeysPreloginAndReset|TestNoteShares' "$@"
+
+# Every instance drains the same queue of blob deletions, so two storages never run together.
+for name in a b minimal single; do
+	kill "$(cat "$work/$name.pid")" 2>/dev/null || true
+	wait "$(cat "$work/$name.pid")" 2>/dev/null || true
+	rm "$work/$name.pid"
+done
+start disk "$port_disk" PITAYA_DEPLOYMENT=single PITAYA_STORAGE_BACKEND=disk PITAYA_STORAGE_PATH="$work/blobs" $smtp
+wait_ready "$port_disk"
+
+disk="http://127.0.0.1:$port_disk"
+PITAYA_E2E_URL_A="$disk" \
+	PITAYA_E2E_URL_B="$disk" \
+	go test -tags e2e ./test/e2e/... -count=1 -race -v -run 'TestSyncContracts|TestNoteShares' "$@"

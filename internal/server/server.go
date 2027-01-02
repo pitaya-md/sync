@@ -28,6 +28,7 @@ import (
 	"github.com/pitaya-md/sync/internal/file"
 	"github.com/pitaya-md/sync/internal/platform/authz"
 	"github.com/pitaya-md/sync/internal/platform/avatar"
+	"github.com/pitaya-md/sync/internal/platform/blobs"
 	"github.com/pitaya-md/sync/internal/platform/bus"
 	"github.com/pitaya-md/sync/internal/platform/config"
 	"github.com/pitaya-md/sync/internal/platform/feature"
@@ -35,7 +36,6 @@ import (
 	"github.com/pitaya-md/sync/internal/platform/mail"
 	"github.com/pitaya-md/sync/internal/platform/pages"
 	"github.com/pitaya-md/sync/internal/platform/postgres"
-	"github.com/pitaya-md/sync/internal/platform/s3"
 	"github.com/pitaya-md/sync/internal/platform/telemetry"
 	"github.com/pitaya-md/sync/internal/profile"
 	"github.com/pitaya-md/sync/internal/realtime"
@@ -488,12 +488,12 @@ func NewInfra(ctx context.Context, cfg *config.Config) (Infra, func(), error) {
 	if err != nil {
 		return Infra{}, nil, fmt.Errorf("connecting to database: %w", err)
 	}
-	blobs, err := s3.NewBlobStorage(ctx, cfg.S3)
+	storage, err := blobs.Open(ctx, cfg.S3)
 	if err != nil {
 		pool.Close()
-		return Infra{}, nil, fmt.Errorf("connecting to object storage: %w", err)
+		return Infra{}, nil, fmt.Errorf("opening the storage: %w", err)
 	}
-	repos := PostgresRepositories(pool, blobs)
+	repos := PostgresRepositories(pool, storage)
 	if cfg.Bus == config.BusMemory {
 		repos.Presence = fake.NewCollabPresenceRepository()
 		return Infra{Pool: pool, Repos: repos, Bus: bus.NewMemory(), Mailer: mailer}, pool.Close, nil

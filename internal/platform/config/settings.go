@@ -69,6 +69,7 @@ func storageSettings(cfg *Config, lookup lookupFunc) []Setting {
 		value string
 	}{
 		{"PITAYA_STORAGE_BACKEND", cfg.S3.Backend},
+		{"PITAYA_STORAGE_PATH", cfg.S3.Path},
 		{"PITAYA_STORAGE_ENDPOINT", cfg.S3.Endpoint},
 		{"PITAYA_STORAGE_ACCESS_KEY", cfg.S3.AccessKey},
 		{"PITAYA_STORAGE_SECRET_KEY", cfg.S3.SecretKey},

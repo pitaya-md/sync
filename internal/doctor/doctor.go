@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/pitaya-md/sync/internal/platform/blobs"
 	"github.com/pitaya-md/sync/internal/platform/config"
 	"github.com/pitaya-md/sync/internal/platform/mail"
 	"github.com/pitaya-md/sync/internal/platform/postgres"
-	"github.com/pitaya-md/sync/internal/platform/s3"
 )
 
 const (
@@ -94,22 +94,22 @@ func checkMigrations(_ context.Context, cfg *config.Config) Result {
 }
 
 func checkStorage(ctx context.Context, cfg *config.Config) Result {
-	storage, err := s3.NewBlobStorage(ctx, cfg.S3)
+	storage, err := blobs.Open(ctx, cfg.S3)
 	if err != nil {
-		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: "check the bucket, endpoint and storage credentials"}
+		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: storageHint(cfg.S3, "check the bucket, endpoint and storage credentials")}
 	}
 	if err := storage.Check(ctx); err != nil {
-		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: "create the bucket before starting the server"}
+		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: storageHint(cfg.S3, "create the bucket before starting the server")}
 	}
 	key := "_doctor/" + uuid.NewString()
 	payload := []byte("pitaya-doctor")
 	if _, err := storage.Upload(ctx, key, bytes.NewReader(payload), int64(len(payload)), "application/octet-stream"); err != nil {
-		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: "the credentials must be able to write objects"}
+		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: storageHint(cfg.S3, "the credentials must be able to write objects")}
 	}
 	defer storage.Delete(context.Background(), key)
 	body, err := storage.Download(ctx, key)
 	if err != nil {
-		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: "the credentials must be able to read objects"}
+		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: storageHint(cfg.S3, "the credentials must be able to read objects")}
 	}
 	got, readErr := io.ReadAll(body)
 	body.Close()
@@ -120,9 +120,23 @@ func checkStorage(ctx context.Context, cfg *config.Config) Result {
 		return Result{Name: "storage", Status: StatusFail, Detail: "temporary object did not round-trip"}
 	}
 	if err := storage.Delete(ctx, key); err != nil {
-		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: "the credentials must be able to delete objects"}
+		return Result{Name: "storage", Status: StatusFail, Detail: err.Error(), Hint: storageHint(cfg.S3, "the credentials must be able to delete objects")}
 	}
-	return Result{Name: "storage", Status: StatusOK, Detail: "bucket " + cfg.S3.Bucket + " accepted a temporary object"}
+	return Result{Name: "storage", Status: StatusOK, Detail: storageName(cfg.S3) + " accepted a temporary object"}
+}
+
+func storageName(cfg config.S3Config) string {
+	if cfg.Backend == config.StorageDisk {
+		return "folder " + cfg.Path
+	}
+	return "bucket " + cfg.Bucket
+}
+
+func storageHint(cfg config.S3Config, remote string) string {
+	if cfg.Backend == config.StorageDisk {
+		return "PITAYA_STORAGE_PATH must be a folder that the server can read and write"
+	}
+	return remote
 }
 
 func checkPublicURL(ctx context.Context, cfg *config.Config) Result {
