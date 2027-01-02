@@ -163,7 +163,7 @@ func TestLoadRejectsRemoteWithoutEndpoint(t *testing.T) {
 
 	require.Nil(t, cfg)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "storage endpoint is required")
+	require.Contains(t, err.Error(), "PITAYA_STORAGE_ENDPOINT is required")
 }
 
 func TestLoadAppliesProductionPolicyValidation(t *testing.T) {
@@ -254,7 +254,7 @@ func TestLoadRejectsProductionDiscordDevOpsWebhookOutsideDiscord(t *testing.T) {
 
 	require.Nil(t, cfg)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "production discord webhook url")
+	require.Contains(t, err.Error(), "PITAYA_DEVOPS_DISCORD_WEBHOOK_URL")
 }
 
 func TestLoadRejectsProductionSubscriptionWithoutSecrets(t *testing.T) {
@@ -271,7 +271,7 @@ func TestLoadRejectsProductionSubscriptionWithoutSecrets(t *testing.T) {
 
 	require.Nil(t, cfg)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "subscription stripe secret key")
+	require.Contains(t, err.Error(), "PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY")
 }
 
 func TestLoadAcceptsProductionSubscriptionSecrets(t *testing.T) {
@@ -310,7 +310,7 @@ func TestLoadRejectsUnknownRegistrationMode(t *testing.T) {
 
 	require.Nil(t, cfg)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "auth registration mode")
+	require.Contains(t, err.Error(), "PITAYA_AUTH_REGISTRATION_MODE")
 }
 
 func TestSiteURLMustBeASecureOrigin(t *testing.T) {
@@ -350,4 +350,46 @@ func TestDiskStorageNeedsOnlyAFolder(t *testing.T) {
 	cfg, err := Load()
 	require.NoError(t, err)
 	require.Equal(t, S3Config{Backend: "disk", Path: "/var/lib/pitaya"}, cfg.S3)
+}
+
+func TestEveryProblemIsToldAtOnce(t *testing.T) {
+	t.Setenv("PITAYA_SERVER_ENV", "production")
+	t.Setenv("PITAYA_SERVER_PUBLIC_URL", "sync.example.com")
+	t.Setenv("PITAYA_STORAGE_BACKEND", "disk")
+	t.Setenv("PITAYA_AUTH_REGISTRATION_MODE", "family")
+	_, err := Load()
+	require.Len(t, Problems(err), 6)
+	for _, name := range []string{
+		"PITAYA_SERVER_PUBLIC_URL", "PITAYA_STORAGE_PATH", "PITAYA_DATABASE_URL",
+		"PITAYA_AUTH_ACCESS_TOKEN_SECRET", "PITAYA_VAULT_KEY_SECRET", "PITAYA_AUTH_REGISTRATION_MODE",
+	} {
+		require.ErrorContains(t, err, name)
+	}
+}
+
+func TestPublicAddressWarnings(t *testing.T) {
+	for _, tt := range []struct {
+		url, proxy string
+		warnings   int
+	}{
+		{"https://sync.example.com", "hops:1", 0},
+		{"https://sync.example.com", "none", 1},
+		{"https://sync.example.com/notes", "hops:1", 1},
+		{"http://sync.example.com", "none", 1},
+		{"http://192.168.1.10:8080", "none", 0},
+		{"http://100.101.102.103:8080", "none", 0},
+		{"http://server.local:8080", "none", 0},
+	} {
+		t.Run(tt.url+" "+tt.proxy, func(t *testing.T) {
+			t.Setenv("PITAYA_SERVER_ENV", "production")
+			t.Setenv("PITAYA_DATABASE_URL", "postgres://pitaya:secret@postgres:5432/pitaya_sync")
+			t.Setenv("PITAYA_AUTH_ACCESS_TOKEN_SECRET", "test-secret-that-is-at-least-32-characters")
+			t.Setenv("PITAYA_VAULT_KEY_SECRET", "test-vault-key-that-is-at-least-32-characters")
+			t.Setenv("PITAYA_SERVER_PUBLIC_URL", tt.url)
+			t.Setenv("PITAYA_PROXY", tt.proxy)
+			cfg, err := Load()
+			require.NoError(t, err)
+			require.Len(t, cfg.Warnings, tt.warnings)
+		})
+	}
 }

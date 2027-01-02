@@ -55,3 +55,9 @@ func TestCapabilitiesClosedRegistration(t *testing.T) {
 	assert.Equal(t, false, features["registration_available"])
 	assert.Equal(t, "closed", features["registration_mode"])
 }
+
+func TestAnUnknownRouteHasItsOwnCode(t *testing.T) {
+	rec := newProtectedStack(t, nil).do(http.MethodGet, "/sync/v9/files", nil, nil)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"code":"route_not_found"`)
+}

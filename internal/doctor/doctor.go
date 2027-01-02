@@ -3,6 +3,9 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -14,8 +17,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/pitaya-md/sync/internal/platform/blobs"
 	"github.com/pitaya-md/sync/internal/platform/config"
+	"github.com/pitaya-md/sync/internal/platform/disk"
+	"github.com/pitaya-md/sync/internal/platform/feature"
 	"github.com/pitaya-md/sync/internal/platform/mail"
 	"github.com/pitaya-md/sync/internal/platform/postgres"
+	"github.com/pitaya-md/sync/internal/platform/vaultkey"
 )
 
 const (
@@ -33,13 +39,15 @@ type Result struct {
 
 type Check func(ctx context.Context, cfg *config.Config) Result
 
-func Checks() []Check {
+func Checks(version string) []Check {
 	return []Check{
 		checkConfig,
 		checkDatabase,
 		checkMigrations,
+		checkVaultKey,
 		checkStorage,
-		checkPublicURL,
+		checkFreeSpace,
+		publicURLCheck(version),
 		checkMail,
 		checkExposure,
 	}
@@ -63,6 +71,9 @@ func Failed(results []Result) bool {
 }
 
 func checkConfig(_ context.Context, cfg *config.Config) Result {
+	if len(cfg.Warnings) > 0 {
+		return Result{Name: "config", Status: StatusWarn, Detail: strings.Join(cfg.Warnings, "; ")}
+	}
 	return Result{Name: "config", Status: StatusOK, Detail: fmt.Sprintf("deployment %s, protection %s", cfg.Deployment, cfg.Protection.Level)}
 }
 
@@ -86,6 +97,9 @@ func checkMigrations(_ context.Context, cfg *config.Config) Result {
 	}
 	if dirty {
 		return Result{Name: "migrations", Status: StatusFail, Detail: fmt.Sprintf("version %d is dirty", version), Hint: "repair the failed migration, then run pitaya-sync migrate up"}
+	}
+	if version > latest {
+		return Result{Name: "migrations", Status: StatusFail, Detail: fmt.Sprintf("database is at %d, this version knows up to %d", version, latest), Hint: "a newer version of the server already changed this database; go back to that version"}
 	}
 	if version != latest {
 		return Result{Name: "migrations", Status: StatusFail, Detail: fmt.Sprintf("database is at %d, binary expects %d", version, latest), Hint: "run pitaya-sync migrate up"}
@@ -139,25 +153,98 @@ func storageHint(cfg config.S3Config, remote string) string {
 	return remote
 }
 
-func checkPublicURL(ctx context.Context, cfg *config.Config) Result {
-	base := strings.TrimRight(cfg.Server.PublicURL, "/")
-	if base == "" {
-		base = fmt.Sprintf("http://127.0.0.1:%d", cfg.Server.Port)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/health", nil)
+func checkVaultKey(ctx context.Context, cfg *config.Config) Result {
+	pool, err := postgres.NewPool(ctx, cfg.Database)
 	if err != nil {
-		return Result{Name: "public_url", Status: StatusFail, Detail: err.Error()}
+		return Result{Name: "vault_key", Status: StatusFail, Detail: "not checked without the database"}
 	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Do(req)
+	defer pool.Close()
+	sealed, err := postgres.NewVaultRepository(pool).ListManagedKeys(ctx)
 	if err != nil {
-		return Result{Name: "public_url", Status: StatusFail, Detail: err.Error(), Hint: "PITAYA_SERVER_PUBLIC_URL must reach this server's /health"}
+		return Result{Name: "vault_key", Status: StatusFail, Detail: err.Error()}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return Result{Name: "public_url", Status: StatusFail, Detail: fmt.Sprintf("/health returned %d", resp.StatusCode)}
+	return vaultKeyResult(cfg.VaultKey, sealed)
+}
+
+func vaultKeyResult(secret []byte, sealed [][]byte) Result {
+	closed := 0
+	for _, key := range sealed {
+		if _, err := vaultkey.Open(secret, key); err != nil {
+			closed++
+		}
 	}
-	return Result{Name: "public_url", Status: StatusOK, Detail: base + "/health"}
+	if closed > 0 {
+		return Result{
+			Name:   "vault_key",
+			Status: StatusFail,
+			Detail: fmt.Sprintf("%d of %d Standard vaults do not open", closed, len(sealed)),
+			Hint:   "PITAYA_VAULT_KEY_SECRET is not the one these vaults were created with; put back the one from your backup",
+		}
+	}
+	return Result{Name: "vault_key", Status: StatusOK, Detail: fmt.Sprintf("opens all %d Standard vaults", len(sealed))}
+}
+
+const lowSpace = 1 << 30
+
+func checkFreeSpace(_ context.Context, cfg *config.Config) Result {
+	if cfg.S3.Backend != config.StorageDisk {
+		return Result{Name: "space", Status: StatusOK, Detail: "files are not on this disk"}
+	}
+	free, err := disk.Free(cfg.S3.Path)
+	if err != nil {
+		return Result{Name: "space", Status: StatusWarn, Detail: err.Error()}
+	}
+	detail := fmt.Sprintf("%.1f GiB free for files", float64(free)/(1<<30))
+	if free < lowSpace {
+		return Result{Name: "space", Status: StatusWarn, Detail: detail, Hint: "sync stops when the disk is full"}
+	}
+	return Result{Name: "space", Status: StatusOK, Detail: detail}
+}
+
+func publicURLCheck(version string) Check {
+	return func(ctx context.Context, cfg *config.Config) Result {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		address := cfg.Server.PublicURL + "/meta/v1/capabilities"
+		fail := func(detail, hint string) Result {
+			return Result{Name: "public_url", Status: StatusFail, Detail: detail, Hint: hint}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return fail(err.Error(), "check PITAYA_SERVER_PUBLIC_URL")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return fail(err.Error(), connectionHint(err))
+		}
+		defer resp.Body.Close()
+		var answer struct {
+			Product string `json:"product"`
+			Version string `json:"version"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer); err != nil || answer.Product != feature.Product {
+			return fail(fmt.Sprintf("%s answered %d, but it is not a Pitaya sync server", cfg.Server.PublicURL, resp.StatusCode), "point the domain and the proxy to this server")
+		}
+		if answer.Version != version {
+			return fail(fmt.Sprintf("%s runs version %s and this server is %s", cfg.Server.PublicURL, answer.Version, version), "point the domain and the proxy to this server")
+		}
+		return Result{Name: "public_url", Status: StatusOK, Detail: cfg.Server.PublicURL}
+	}
+}
+
+func connectionHint(err error) string {
+	var dns *net.DNSError
+	var certificate *tls.CertificateVerificationError
+	switch {
+	case errors.As(err, &dns):
+		return "the name has no address yet; create its DNS record with the address of this server"
+	case errors.As(err, &certificate):
+		return "the certificate is not accepted, so the app refuses it too; look at the log of the proxy"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "nothing answered; open the port in the firewall and the router. Some routers do not let a server reach its own public address, so also open this address in another device"
+	default:
+		return "nothing accepts connections there; check the proxy, the port and the firewall"
+	}
 }
 
 func checkMail(ctx context.Context, cfg *config.Config) Result {

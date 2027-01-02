@@ -1,8 +1,11 @@
 package config
 
 import (
+	"cmp"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -204,18 +207,15 @@ func LoadWithSources() (*Config, []Setting, error) {
 		return nil, nil, fmt.Errorf("parsing environment: %w", err)
 	}
 
-	storage, err := resolveStorageConfig()
-	if err != nil {
-		return nil, nil, err
-	}
+	storage, storageErr := resolveStorageConfig()
 	cfg.S3 = storage
 
 	normalize(cfg)
 	applied := map[string]string{}
 	if err := applyProfilesTracked(cfg, os.LookupEnv, applied); err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Join(err, storageErr)
 	}
-	if err := cfg.Validate(); err != nil {
+	if err := errors.Join(storageErr, cfg.Validate()); err != nil {
 		return nil, nil, err
 	}
 	return cfg, describeSettings(cfg, os.LookupEnv, applied), nil
@@ -294,123 +294,195 @@ func resolveMailFeature(name string, raw string, mailEnabled bool) (bool, error)
 }
 
 func (cfg *Config) Validate() error {
-	if cfg.Server.Environment == "" {
-		cfg.Server.Environment = "development"
-	}
-	if cfg.LogLevel == "" {
-		cfg.LogLevel = "info"
-	}
+	cfg.Server.Environment = cmp.Or(cfg.Server.Environment, "development")
+	cfg.LogLevel = cmp.Or(cfg.LogLevel, "info")
+	cfg.Auth.RegistrationMode = cmp.Or(cfg.Auth.RegistrationMode, "open")
+	cfg.DevOps.DiscordUsername = cmp.Or(cfg.DevOps.DiscordUsername, "Pitaya DevOps")
+	return errors.Join(
+		cfg.validateLogLevel(),
+		cfg.validatePublicURL(),
+		cfg.validateSiteURL(),
+		cfg.validateDatabase(),
+		cfg.validateStorage(),
+		cfg.validateSecret(),
+		cfg.resolveVaultKey(),
+		cfg.validateAuth(),
+		cfg.validateMail(),
+		cfg.resolveFeatures(),
+		cfg.validateGitHub(),
+		cfg.validateLimits(),
+		cfg.validateCORS(),
+		cfg.validateSubscription(),
+		cfg.validateDevOps(),
+	)
+}
+
+func (cfg *Config) production() bool {
+	return cfg.Server.Environment == "production"
+}
+
+func (cfg *Config) validateLogLevel() error {
 	switch cfg.LogLevel {
 	case "debug", "info", "warn", "error":
+		return nil
 	default:
 		return fmt.Errorf("PITAYA_LOG_LEVEL must be debug, info, warn, or error")
 	}
-	if cfg.Auth.RegistrationMode == "" {
-		cfg.Auth.RegistrationMode = "open"
+}
+
+func (cfg *Config) validatePublicURL() error {
+	if cfg.Server.PublicURL == "" {
+		cfg.Server.PublicURL = fmt.Sprintf("http://localhost:%d", cfg.Server.Port)
 	}
+	if cfg.production() && strings.HasPrefix(cfg.Server.PublicURL, "http://localhost") {
+		return fmt.Errorf("PITAYA_SERVER_PUBLIC_URL must be the address that the devices use, such as https://sync.example.com or http://192.168.1.10:8080")
+	}
+	public, err := url.Parse(cfg.Server.PublicURL)
+	if err != nil || public.Hostname() == "" || (public.Scheme != "http" && public.Scheme != "https") {
+		return fmt.Errorf("PITAYA_SERVER_PUBLIC_URL %q must start with https:// or http:// and have a host, such as https://sync.example.com", cfg.Server.PublicURL)
+	}
+	if !cfg.production() {
+		return nil
+	}
+	if public.Path != "" || public.RawQuery != "" || public.Fragment != "" {
+		cfg.Warnings = append(cfg.Warnings, "PITAYA_SERVER_PUBLIC_URL has a path; the server answers at the root of its address, so use only the scheme and the host")
+	}
+	if public.Scheme == "http" && !isPrivateHost(public.Hostname()) {
+		cfg.Warnings = append(cfg.Warnings, "PITAYA_SERVER_PUBLIC_URL uses http on a public address; use https, because others on the way can read what http carries")
+	}
+	if public.Scheme == "https" && cfg.Proxy.Mode == ProxyNone {
+		cfg.Warnings = append(cfg.Warnings, "PITAYA_SERVER_PUBLIC_URL uses https, which a proxy in front of the server provides, but PITAYA_PROXY is none; the limits then count every person as one. Use PITAYA_PROXY=hops:1 behind one proxy, or cloudflare")
+	}
+	return nil
+}
+
+func (cfg *Config) validateDatabase() error {
+	if !cfg.production() {
+		return nil
+	}
+	if cfg.UseFakeRepos {
+		return fmt.Errorf("PITAYA_USE_FAKE_REPOS cannot be used in production")
+	}
+	if cfg.Database.URL == developmentDatabaseURL {
+		return fmt.Errorf("PITAYA_DATABASE_URL is required in production")
+	}
+	return nil
+}
+
+func (cfg *Config) validateAuth() error {
 	if cfg.Auth.RegistrationMode != "open" && cfg.Auth.RegistrationMode != "first-user" && cfg.Auth.RegistrationMode != "closed" {
-		return fmt.Errorf("auth registration mode must be open, first-user, or closed")
+		return fmt.Errorf("PITAYA_AUTH_REGISTRATION_MODE must be open, first-user, or closed")
 	}
 	if cfg.Auth.Issuer == "pitaya-agent" {
 		return fmt.Errorf("PITAYA_AUTH_ISSUER must not be pitaya-agent")
 	}
-	if cfg.DevOps.DiscordUsername == "" {
-		cfg.DevOps.DiscordUsername = "Pitaya DevOps"
-	}
-	if cfg.DevOps.DiscordTimeout <= 0 {
-		return fmt.Errorf("devops discord timeout must be positive")
-	}
-	if cfg.Server.PublicURL == "" {
-		cfg.Server.PublicURL = fmt.Sprintf("http://localhost:%d", cfg.Server.Port)
-	}
-	if _, err := url.ParseRequestURI(cfg.Server.PublicURL); err != nil {
-		return fmt.Errorf("server public url is invalid: %w", err)
-	}
+	return nil
+}
+
+func (cfg *Config) validateMail() error {
 	switch cfg.Mail.Driver {
 	case "none", "log":
 	case "resend":
 		if strings.TrimSpace(cfg.Mail.ResendAPIKey) == "" || cfg.Mail.From == "" {
-			return fmt.Errorf("resend mail driver requires PITAYA_MAIL_RESEND_API_KEY and PITAYA_MAIL_FROM")
+			return fmt.Errorf("PITAYA_MAIL_DRIVER=resend requires PITAYA_MAIL_RESEND_API_KEY and PITAYA_MAIL_FROM")
 		}
 	case "smtp":
 		if cfg.Mail.Host == "" || cfg.Mail.Port <= 0 || cfg.Mail.From == "" {
-			return fmt.Errorf("smtp mail driver requires host, port and from")
+			return fmt.Errorf("PITAYA_MAIL_DRIVER=smtp requires PITAYA_MAIL_HOST, PITAYA_MAIL_PORT and PITAYA_MAIL_FROM")
 		}
 		if cfg.Mail.TLSMode != "starttls" && cfg.Mail.TLSMode != "tls" && cfg.Mail.TLSMode != "none" {
-			return fmt.Errorf("mail tls mode must be starttls, tls, or none")
+			return fmt.Errorf("PITAYA_MAIL_TLS_MODE must be starttls, tls, or none")
 		}
 	default:
-		return fmt.Errorf("mail driver must be none, log, smtp, or resend")
+		return fmt.Errorf("PITAYA_MAIL_DRIVER must be none, log, smtp, or resend")
 	}
-	if err := cfg.validateSiteURL(); err != nil {
-		return err
-	}
+	return nil
+}
+
+func (cfg *Config) validateGitHub() error {
 	if (cfg.GitHub.ClientID == "") != (cfg.GitHub.ClientSecret == "") {
 		return fmt.Errorf("PITAYA_GITHUB_CLIENT_ID and PITAYA_GITHUB_CLIENT_SECRET must be set together")
 	}
 	if cfg.GitHubEnabled() && cfg.Server.SiteURL == "" {
 		return fmt.Errorf("PITAYA_GITHUB_CLIENT_ID requires PITAYA_SERVER_SITE_URL")
 	}
-	if err := cfg.resolveFeatures(); err != nil {
-		return err
-	}
+	return nil
+}
+
+func (cfg *Config) validateLimits() error {
 	if cfg.Jobs.SweepInterval < time.Second {
 		return fmt.Errorf("PITAYA_JOBS_SWEEP_INTERVAL must be at least 1s")
 	}
 	if cfg.Avatar.MaxBytes <= 0 || cfg.Avatar.Size < 32 || cfg.Avatar.Size > 1024 {
-		return fmt.Errorf("avatar max bytes must be positive and size between 32 and 1024")
+		return fmt.Errorf("PITAYA_AVATAR_MAX_BYTES must be positive and PITAYA_AVATAR_SIZE between 32 and 1024")
 	}
 	if cfg.Server.MaxJSONBodyBytes < 0 {
-		return fmt.Errorf("server max json body must be non-negative")
+		return fmt.Errorf("PITAYA_SERVER_MAX_JSON_BODY must be non-negative")
 	}
 	if cfg.Server.MaxUploadBytes < 0 {
-		return fmt.Errorf("server max upload body must be non-negative")
+		return fmt.Errorf("PITAYA_SERVER_MAX_UPLOAD_BODY must be non-negative")
 	}
-	if err := cfg.validateStorage(); err != nil {
-		return err
-	}
-	if err := cfg.validateSecret(); err != nil {
-		return err
-	}
-	if err := cfg.resolveVaultKey(); err != nil {
-		return err
-	}
-	if cfg.CORS.AllowCredentials && slices.Contains(cfg.CORS.AllowedOrigins, "*") {
-		return fmt.Errorf("PITAYA_CORS_ALLOW_CREDENTIALS requires explicit PITAYA_CORS_ALLOWED_ORIGINS instead of *")
-	}
-	if cfg.Server.Environment == "production" {
-		if cfg.Database.URL == "postgres://pitaya:pitaya@localhost:5432/pitaya_sync?sslmode=disable" {
-			return fmt.Errorf("production database url must not use the development default")
-		}
-		if cfg.UseFakeRepos {
-			return fmt.Errorf("production cannot use fake repositories")
-		}
-		if strings.HasPrefix(cfg.Server.PublicURL, "http://localhost") {
-			return fmt.Errorf("production requires PITAYA_SERVER_PUBLIC_URL")
-		}
-		if cfg.Subscription.Enabled {
-			if cfg.Subscription.StripeSecretKey == "" {
-				return fmt.Errorf("production subscription stripe secret key is required when subscription is enabled")
-			}
-			if cfg.Subscription.StripePriceID == "" {
-				return fmt.Errorf("production subscription stripe price id is required when subscription is enabled")
-			}
-			if cfg.Subscription.StripeWebhookSecret == "" {
-				return fmt.Errorf("production subscription stripe webhook secret is required when subscription is enabled")
-			}
-			if cfg.Server.SiteURL == "" {
-				return fmt.Errorf("PITAYA_SERVER_SITE_URL is required when subscription is enabled")
-			}
-		}
-		if cfg.DevOps.DiscordWebhookURL != "" && !strings.HasPrefix(cfg.DevOps.DiscordWebhookURL, "https://discord.com/api/webhooks/") {
-			return fmt.Errorf("production discord webhook url must use https://discord.com/api/webhooks/")
-		}
-	}
-
 	return nil
 }
 
+func (cfg *Config) validateCORS() error {
+	if cfg.CORS.AllowCredentials && slices.Contains(cfg.CORS.AllowedOrigins, "*") {
+		return fmt.Errorf("PITAYA_CORS_ALLOW_CREDENTIALS requires explicit PITAYA_CORS_ALLOWED_ORIGINS instead of *")
+	}
+	return nil
+}
+
+func (cfg *Config) validateSubscription() error {
+	if !cfg.Subscription.Enabled || !cfg.production() {
+		return nil
+	}
+	var problems []error
+	for _, required := range []struct{ name, value string }{
+		{"PITAYA_SUBSCRIPTION_STRIPE_SECRET_KEY", cfg.Subscription.StripeSecretKey},
+		{"PITAYA_SUBSCRIPTION_STRIPE_PRICE_ID", cfg.Subscription.StripePriceID},
+		{"PITAYA_SUBSCRIPTION_STRIPE_WEBHOOK_SECRET", cfg.Subscription.StripeWebhookSecret},
+		{"PITAYA_SERVER_SITE_URL", cfg.Server.SiteURL},
+	} {
+		if required.value == "" {
+			problems = append(problems, fmt.Errorf("%s is required when subscription is enabled", required.name))
+		}
+	}
+	return errors.Join(problems...)
+}
+
+func (cfg *Config) validateDevOps() error {
+	if cfg.DevOps.DiscordTimeout <= 0 {
+		return fmt.Errorf("PITAYA_DEVOPS_DISCORD_TIMEOUT must be positive")
+	}
+	if cfg.production() && cfg.DevOps.DiscordWebhookURL != "" && !strings.HasPrefix(cfg.DevOps.DiscordWebhookURL, "https://discord.com/api/webhooks/") {
+		return fmt.Errorf("PITAYA_DEVOPS_DISCORD_WEBHOOK_URL must start with https://discord.com/api/webhooks/")
+	}
+	return nil
+}
+
+func Problems(err error) []string {
+	if err == nil {
+		return nil
+	}
+	return strings.Split(err.Error(), "\n")
+}
+
+func isPrivateHost(host string) bool {
+	if address, err := netip.ParseAddr(host); err == nil {
+		return address.IsPrivate() || address.IsLoopback() || address.IsLinkLocalUnicast() || carrierRange.Contains(address)
+	}
+	if !strings.Contains(host, ".") {
+		return true
+	}
+	return slices.ContainsFunc([]string{".local", ".lan", ".home", ".internal", ".home.arpa"}, func(suffix string) bool {
+		return strings.HasSuffix(strings.ToLower(host), suffix)
+	})
+}
+
 func (cfg *Config) validateStorage() error {
+	if cfg.S3.Backend == "" {
+		return nil
+	}
 	if cfg.S3.Backend == StorageDisk {
 		if cfg.Deployment == DeploymentCluster {
 			cfg.Warnings = append(cfg.Warnings, "PITAYA_STORAGE_BACKEND=disk with PITAYA_DEPLOYMENT=cluster needs PITAYA_STORAGE_PATH on a disk that every replica shares")
@@ -418,29 +490,29 @@ func (cfg *Config) validateStorage() error {
 		return nil
 	}
 	if cfg.S3.Endpoint == "" {
-		return fmt.Errorf("storage endpoint is required")
+		return fmt.Errorf("PITAYA_STORAGE_ENDPOINT is required")
 	}
 	if cfg.S3.Bucket == "" {
-		return fmt.Errorf("storage bucket is required")
+		return fmt.Errorf("PITAYA_STORAGE_BUCKET is required")
 	}
 	if cfg.S3.Backend != "local" && (cfg.S3.AccessKey == "" || cfg.S3.SecretKey == "") {
-		return fmt.Errorf("remote storage credentials are required")
+		return fmt.Errorf("PITAYA_STORAGE_ACCESS_KEY and PITAYA_STORAGE_SECRET_KEY are required for remote storage")
 	}
 	if cfg.S3.Backend != "local" && cfg.S3.CreateBucket {
 		return fmt.Errorf("remote storage bucket creation is disabled; create the bucket before deploying")
 	}
 	if cfg.S3.Backend == "r2" {
 		if !strings.HasSuffix(cfg.S3.Endpoint, ".r2.cloudflarestorage.com") {
-			return fmt.Errorf("r2 endpoint must end with .r2.cloudflarestorage.com")
+			return fmt.Errorf("PITAYA_STORAGE_ENDPOINT for r2 must end with .r2.cloudflarestorage.com")
 		}
 		if cfg.S3.Region == "" {
 			cfg.S3.Region = "auto"
 		}
 		if cfg.S3.Region != "auto" && cfg.S3.Region != "us-east-1" {
-			return fmt.Errorf("r2 region must be auto or us-east-1")
+			return fmt.Errorf("PITAYA_STORAGE_REGION for r2 must be auto or us-east-1")
 		}
 		if !cfg.S3.UseSSL {
-			return fmt.Errorf("r2 requires ssl")
+			return fmt.Errorf("PITAYA_STORAGE_ENDPOINT for r2 must use https")
 		}
 		if cfg.S3.CreateBucket {
 			return fmt.Errorf("r2 bucket creation must be disabled; create the bucket in Cloudflare first")
@@ -448,6 +520,10 @@ func (cfg *Config) validateStorage() error {
 	}
 	return nil
 }
+
+const developmentDatabaseURL = "postgres://pitaya:pitaya@localhost:5432/pitaya_sync?sslmode=disable"
+
+var carrierRange = netip.MustParsePrefix("100.64.0.0/10")
 
 var knownSecrets = []string{"change-me-in-production", "dev-only-change-this-token-secret-32"}
 

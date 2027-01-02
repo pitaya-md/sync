@@ -194,6 +194,10 @@ func (r *VaultRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return expectRows(r.q(ctx).DeleteVault(ctx, id))
 }
 
+func (r *VaultRepository) ListManagedKeys(ctx context.Context) ([][]byte, error) {
+	return r.q(ctx).ListManagedKeys(ctx)
+}
+
 func (r *VaultRepository) AddStorageWithinQuota(ctx context.Context, id uuid.UUID, delta int64) error {
 	rows, err := r.q(ctx).AddVaultStorageWithinQuota(ctx, db.AddVaultStorageWithinQuotaParams{ID: id, Delta: delta})
 	if err != nil {

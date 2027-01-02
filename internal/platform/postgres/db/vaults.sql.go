@@ -481,6 +481,30 @@ func (q *Queries) ListInvitesByVault(ctx context.Context, vaultID uuid.UUID) ([]
 	return items, nil
 }
 
+const listManagedKeys = `-- name: ListManagedKeys :many
+SELECT managed_key FROM vaults WHERE managed_key IS NOT NULL
+`
+
+func (q *Queries) ListManagedKeys(ctx context.Context) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, listManagedKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := [][]byte{}
+	for rows.Next() {
+		var managed_key []byte
+		if err := rows.Scan(&managed_key); err != nil {
+			return nil, err
+		}
+		items = append(items, managed_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembers = `-- name: ListMembers :many
 SELECT vault_id, user_id, role, joined_at FROM vault_members WHERE vault_id = $1 ORDER BY joined_at
 `
