@@ -60,7 +60,9 @@ const usage = `pitaya-sync [serve|migrate|init|config|doctor|healthcheck|vault-c
 
   serve                 run the server (default)
   migrate up|down|version
-  init [--public-url URL] [--force]
+  init [--public-url URL] [--behind-proxy] [--force]
+                        write .env, compose.yml and the backup scripts in this folder
+  init --update         write them again and keep .env
   config [--json] [--check]
   doctor [--json]
   healthcheck           exit 0 when local /ready returns 200
