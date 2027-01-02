@@ -76,6 +76,8 @@ sync/
                                # (LRU), Concurrency
       postgres/                # Repositories, listener, signal bus, migrator; queries/*.sql -> db/ (sqlc)
       s3/                      # S3-compatible blob storage (minio-go)
+      disk/                    # Blob storage in a folder, for self-hosting
+      blobs/                   # Opens the storage that the config names
       fake/                    # In-memory repositories (tests + PITAYA_USE_FAKE_REPOS)
       validate/                # Input validation helpers
   migrations/                  # golang-migrate SQL files, one per entity (users … template_shares), embedded via migrations/embed.go
@@ -504,7 +506,8 @@ make test-e2e         # docker compose --profile replicas up postgres s3 mailpit
   `PITAYA_FEATURES=` and mail off. The full suite covers multi-instance SSE/collab, sync contracts,
   guest scope, groups/path access, prelogin/kdf/key upgrade/reset, orphaned uploads, the minimal
   feature set, quotas and graceful drain. A second stage runs a subset (sync contracts, guest scope,
-  groups/path access, keys, note shares) against a `single`-mode instance (:8083).
+  groups/path access, keys, note shares) against a `single`-mode instance (:8083). A third one runs the sync
+  contracts and note shares on `disk` storage (:8084), after the others stop.
 - CI (`.github/workflows/ci.yml`): `gofmt -l`, `go vet` (including `e2e` and `integration` tags),
   `go test -race`, govulncheck; the `e2e` job runs the E2E suite, the integration tests and a
   `migrate down 1` / `migrate up` round trip; the `image` job builds the image and publishes nothing.
@@ -545,7 +548,7 @@ numbers live in `docs/configuration.md`; keep it in sync when adding config.
 | PITAYA_GITHUB_CLIENT_ID / _CLIENT_SECRET | | GitHub App of the GitHub connection and public profiles; empty turns both off |
 | PITAYA_SERVER_DRAIN_DELAY | 0s | Time `/ready` reports 503 before streams are closed on shutdown |
 | PITAYA_DATABASE_URL | postgres://pitaya:pitaya@localhost:5432/pitaya_sync?sslmode=disable | PostgreSQL connection (Neon: direct, not `-pooler`) |
-| PITAYA_STORAGE_BACKEND | local | `local`, `r2` or `s3` (plus `_ENDPOINT`, `_ACCESS_KEY`, `_SECRET_KEY`, `_BUCKET`, `_REGION`) |
+| PITAYA_STORAGE_BACKEND | local | `disk` (only `_PATH`), `local`, `r2` or `s3` (plus `_ENDPOINT`, `_ACCESS_KEY`, `_SECRET_KEY`, `_BUCKET`, `_REGION`) |
 | PITAYA_MAIL_DRIVER | none | `none`, `log`, `smtp` (`PITAYA_MAIL_HOST`...) or `resend` (`PITAYA_MAIL_RESEND_API_KEY`, optional `_RESEND_URL`); `PITAYA_MAIL_FROM` |
 | PITAYA_FEATURE_EMAIL_VERIFICATION / _PASSWORD_RESET | auto | `auto` follows the mail driver; `true` without mail fails at boot |
 | PITAYA_CORS_ALLOWED_ORIGINS / _ALLOW_CREDENTIALS | * / false | Credentials with `*` fail at boot |

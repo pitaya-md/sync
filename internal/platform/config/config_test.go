@@ -340,3 +340,14 @@ func TestGitHubNeedsTheSecretAndTheWebsite(t *testing.T) {
 		assert.Equal(t, tc.valid, err == nil, "%+v: %v", tc, err)
 	}
 }
+
+func TestDiskStorageNeedsOnlyAFolder(t *testing.T) {
+	t.Setenv("PITAYA_STORAGE_BACKEND", "disk")
+	_, err := Load()
+	require.ErrorContains(t, err, "PITAYA_STORAGE_PATH")
+
+	t.Setenv("PITAYA_STORAGE_PATH", "/var/lib/pitaya")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, S3Config{Backend: "disk", Path: "/var/lib/pitaya"}, cfg.S3)
+}

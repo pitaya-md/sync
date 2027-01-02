@@ -28,6 +28,7 @@ var domainErrors = []domainError{
 	{domain.ErrFileTooLarge, http.StatusRequestEntityTooLarge, "file_too_large", "payload too large"},
 	{domain.ErrDeltaTooLarge, http.StatusRequestEntityTooLarge, "delta_too_large", "delta too large, upload a snapshot instead"},
 	{domain.ErrQuotaExceeded, http.StatusInsufficientStorage, "quota_exceeded", "storage quota exceeded"},
+	{domain.ErrStorageFull, http.StatusInsufficientStorage, "storage_full", "the disk of the server is full"},
 	{domain.ErrFeatureDisabled, http.StatusNotFound, "feature_disabled", "feature disabled on this server"},
 	{domain.ErrCodeInvalid, http.StatusBadRequest, "code_invalid", "sign-in code is invalid or has expired"},
 	{domain.ErrKeysExist, http.StatusConflict, "keys_exist", "account keys already exist"},

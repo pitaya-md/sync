@@ -70,6 +70,7 @@ type DatabaseConfig struct {
 
 type S3Config struct {
 	Backend               string
+	Path                  string
 	Endpoint              string
 	AccessKey             string
 	SecretKey             string
@@ -365,34 +366,8 @@ func (cfg *Config) Validate() error {
 	if cfg.Server.MaxUploadBytes < 0 {
 		return fmt.Errorf("server max upload body must be non-negative")
 	}
-	if cfg.S3.Endpoint == "" {
-		return fmt.Errorf("storage endpoint is required")
-	}
-	if cfg.S3.Bucket == "" {
-		return fmt.Errorf("storage bucket is required")
-	}
-	if cfg.S3.Backend != "local" && (cfg.S3.AccessKey == "" || cfg.S3.SecretKey == "") {
-		return fmt.Errorf("remote storage credentials are required")
-	}
-	if cfg.S3.Backend != "local" && cfg.S3.CreateBucket {
-		return fmt.Errorf("remote storage bucket creation is disabled; create the bucket before deploying")
-	}
-	if cfg.S3.Backend == "r2" {
-		if !strings.HasSuffix(cfg.S3.Endpoint, ".r2.cloudflarestorage.com") {
-			return fmt.Errorf("r2 endpoint must end with .r2.cloudflarestorage.com")
-		}
-		if cfg.S3.Region == "" {
-			cfg.S3.Region = "auto"
-		}
-		if cfg.S3.Region != "auto" && cfg.S3.Region != "us-east-1" {
-			return fmt.Errorf("r2 region must be auto or us-east-1")
-		}
-		if !cfg.S3.UseSSL {
-			return fmt.Errorf("r2 requires ssl")
-		}
-		if cfg.S3.CreateBucket {
-			return fmt.Errorf("r2 bucket creation must be disabled; create the bucket in Cloudflare first")
-		}
+	if err := cfg.validateStorage(); err != nil {
+		return err
 	}
 	if err := cfg.validateSecret(); err != nil {
 		return err
@@ -432,6 +407,45 @@ func (cfg *Config) Validate() error {
 		}
 	}
 
+	return nil
+}
+
+func (cfg *Config) validateStorage() error {
+	if cfg.S3.Backend == StorageDisk {
+		if cfg.Deployment == DeploymentCluster {
+			cfg.Warnings = append(cfg.Warnings, "PITAYA_STORAGE_BACKEND=disk with PITAYA_DEPLOYMENT=cluster needs PITAYA_STORAGE_PATH on a disk that every replica shares")
+		}
+		return nil
+	}
+	if cfg.S3.Endpoint == "" {
+		return fmt.Errorf("storage endpoint is required")
+	}
+	if cfg.S3.Bucket == "" {
+		return fmt.Errorf("storage bucket is required")
+	}
+	if cfg.S3.Backend != "local" && (cfg.S3.AccessKey == "" || cfg.S3.SecretKey == "") {
+		return fmt.Errorf("remote storage credentials are required")
+	}
+	if cfg.S3.Backend != "local" && cfg.S3.CreateBucket {
+		return fmt.Errorf("remote storage bucket creation is disabled; create the bucket before deploying")
+	}
+	if cfg.S3.Backend == "r2" {
+		if !strings.HasSuffix(cfg.S3.Endpoint, ".r2.cloudflarestorage.com") {
+			return fmt.Errorf("r2 endpoint must end with .r2.cloudflarestorage.com")
+		}
+		if cfg.S3.Region == "" {
+			cfg.S3.Region = "auto"
+		}
+		if cfg.S3.Region != "auto" && cfg.S3.Region != "us-east-1" {
+			return fmt.Errorf("r2 region must be auto or us-east-1")
+		}
+		if !cfg.S3.UseSSL {
+			return fmt.Errorf("r2 requires ssl")
+		}
+		if cfg.S3.CreateBucket {
+			return fmt.Errorf("r2 bucket creation must be disabled; create the bucket in Cloudflare first")
+		}
+	}
 	return nil
 }
 

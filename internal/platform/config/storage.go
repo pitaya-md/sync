@@ -5,14 +5,25 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
+
+const StorageDisk = "disk"
 
 func resolveStorageConfig() (S3Config, error) {
 	backend, err := normalizeStorageBackend(os.Getenv("PITAYA_STORAGE_BACKEND"))
 	if err != nil {
 		return S3Config{}, err
+	}
+
+	if backend == StorageDisk {
+		folder := storageValue("PITAYA_STORAGE_PATH")
+		if !filepath.IsAbs(folder) {
+			return S3Config{}, fmt.Errorf("PITAYA_STORAGE_PATH must be the full path of a folder when PITAYA_STORAGE_BACKEND is disk")
+		}
+		return S3Config{Backend: backend, Path: folder}, nil
 	}
 
 	endpoint := storageValue("PITAYA_STORAGE_ENDPOINT")
@@ -63,7 +74,7 @@ func normalizeStorageBackend(backend string) (string, error) {
 	switch normalized {
 	case "":
 		return "local", nil
-	case "local", "s3", "r2":
+	case "local", "s3", "r2", StorageDisk:
 		return normalized, nil
 	default:
 		return "", fmt.Errorf("unsupported storage backend %q", backend)
