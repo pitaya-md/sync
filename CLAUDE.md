@@ -83,6 +83,8 @@ sync/
   migrations/                  # golang-migrate SQL files, one per entity (users … template_shares), embedded via migrations/embed.go
   test/e2e/                    # Multi-instance E2E suite (build tag e2e) + run.sh
   deploy/local/                # Local S3 credentials
+  deploy/compose/              # Older self-hosted stack (SeaweedFS), kept for the servers that use it
+  deploy/selfhost/             # Files that `pitaya-sync init` writes: compose.yml, backup.sh, restore.sh (embedded)
   docs/                        # api.md, configuration.md, self-hosting.md, sync-client-guide.md
   render.yaml                  # Render Blueprint (free plan, released image, /ready)
   .env.example                 # Reference env for Render (Neon + R2 + Resend) and self-hosting

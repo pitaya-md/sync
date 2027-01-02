@@ -1,0 +1,83 @@
+name: pitaya-sync
+
+services:
+  sync:
+    image: ghcr.io/pitaya-md/sync:${PITAYA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 20s
+    env_file: .env
+    environment:
+      PITAYA_SERVER_ENV: production
+      PITAYA_SERVER_PORT: 8080
+      PITAYA_DEPLOYMENT: single
+      PITAYA_DATABASE_URL: postgres://pitaya:${POSTGRES_PASSWORD:?run pitaya-sync init}@postgres:5432/pitaya_sync?sslmode=disable
+      PITAYA_STORAGE_BACKEND: ${PITAYA_STORAGE_BACKEND:-disk}
+      PITAYA_STORAGE_PATH: /data
+    ports:
+      - "${PITAYA_LISTEN:-127.0.0.1:8080}:8080"
+    volumes:
+      - files:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/pitaya-sync", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pitaya
+      POSTGRES_DB: pitaya_sync
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pitaya -d pitaya_sync"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  https:
+    image: caddy:2.11-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${PITAYA_SERVER_PUBLIC_URL} --to sync:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - certificates:/data
+
+  backup: &tool
+    image: postgres:16-alpine
+    profiles: [tools]
+    entrypoint: ["sh", "/pitaya/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: pitaya
+      PGDATABASE: pitaya_sync
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - .:/pitaya
+      - files:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  restore:
+    <<: *tool
+    entrypoint: ["sh", "/pitaya/restore.sh"]
+
+volumes:
+  database:
+    name: pitaya-sync-database
+  files:
+    name: pitaya-sync-files
+  certificates:
+    name: pitaya-sync-certificates

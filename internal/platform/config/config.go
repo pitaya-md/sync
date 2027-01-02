@@ -347,7 +347,7 @@ func (cfg *Config) validatePublicURL() error {
 	if public.Path != "" || public.RawQuery != "" || public.Fragment != "" {
 		cfg.Warnings = append(cfg.Warnings, "PITAYA_SERVER_PUBLIC_URL has a path; the server answers at the root of its address, so use only the scheme and the host")
 	}
-	if public.Scheme == "http" && !isPrivateHost(public.Hostname()) {
+	if public.Scheme == "http" && !IsPrivateHost(public.Hostname()) {
 		cfg.Warnings = append(cfg.Warnings, "PITAYA_SERVER_PUBLIC_URL uses http on a public address; use https, because others on the way can read what http carries")
 	}
 	if public.Scheme == "https" && cfg.Proxy.Mode == ProxyNone {
@@ -467,7 +467,7 @@ func Problems(err error) []string {
 	return strings.Split(err.Error(), "\n")
 }
 
-func isPrivateHost(host string) bool {
+func IsPrivateHost(host string) bool {
 	if address, err := netip.ParseAddr(host); err == nil {
 		return address.IsPrivate() || address.IsLoopback() || address.IsLinkLocalUnicast() || carrierRange.Contains(address)
 	}
