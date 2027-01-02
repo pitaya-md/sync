@@ -72,7 +72,7 @@ const usage = `pitaya-sync [serve|migrate|init|config|doctor|healthcheck|vault-c
 func serve(stderr io.Writer) int {
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(stderr, err)
+		writeProblems(stderr, err)
 		return exitUsage
 	}
 	configureLogger(cfg)
@@ -167,14 +167,7 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		asJSON = true
 	}
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return exitUsage
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	results := doctor.Run(ctx, cfg, doctor.Checks())
+	results := diagnose()
 	if asJSON {
 		if err := json.NewEncoder(stdout).Encode(results); err != nil {
 			fmt.Fprintln(stderr, err)
@@ -193,6 +186,27 @@ func doctorCommand(args []string, stdout, stderr io.Writer) int {
 		return exitCheck
 	}
 	return exitOK
+}
+
+func diagnose() []doctor.Result {
+	cfg, err := config.Load()
+	if err != nil {
+		var results []doctor.Result
+		for _, problem := range config.Problems(err) {
+			results = append(results, doctor.Result{Name: "config", Status: doctor.StatusFail, Detail: problem})
+		}
+		return results
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return doctor.Run(ctx, cfg, doctor.Checks(server.Version))
+}
+
+func writeProblems(stderr io.Writer, err error) {
+	fmt.Fprintln(stderr, "The server did not start, because its configuration has problems:")
+	for _, problem := range config.Problems(err) {
+		fmt.Fprintln(stderr, "- "+problem)
+	}
 }
 
 func vaultCheckCommand(args []string, stdout, stderr io.Writer) int {

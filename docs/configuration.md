@@ -1,8 +1,8 @@
 # Configuration
 
 Pitaya Sync is configured only through environment variables with the `PITAYA_` prefix (plus
-`PORT`). There is no config file. Invalid values and unsafe combinations fail at boot with a
-message that names the variable.
+`PORT`). There is no config file. Invalid values and unsafe combinations fail at boot with one
+message for each problem, which names the variable.
 
 Most deployments only need the high-level keys below. Each one expands into a preset of
 fine-grained values; any fine-grained variable you set explicitly always wins over the preset.
@@ -18,7 +18,9 @@ logged as warnings before it.
 `pitaya-sync config` prints every setting, its effective value and whether it came from the
 environment, a secret file, a preset or the default. Secret values print as `***`.
 `pitaya-sync config --check` loads and validates the configuration and prints `ok`.
-`pitaya-sync doctor` checks the database, migrations, storage, public URL and mail.
+`pitaya-sync doctor` checks the configuration, the database, its migrations, whether
+`PITAYA_VAULT_KEY_SECRET` opens the Standard vaults, the storage and its free space, whether the public
+URL reaches this server, and mail. It also prints the boot warnings.
 `pitaya-sync healthcheck` exits 0 when the local `/ready` endpoint returns 200.
 Add `--json` to `config` or `doctor` for machine-readable output.
 
@@ -28,6 +30,7 @@ These variables can be read from a file instead, which suits Docker secrets and 
 Kubernetes secrets:
 
 - `PITAYA_AUTH_ACCESS_TOKEN_SECRET`
+- `PITAYA_VAULT_KEY_SECRET`
 - `PITAYA_DATABASE_URL`
 - `PITAYA_STORAGE_ACCESS_KEY`
 - `PITAYA_STORAGE_SECRET_KEY`

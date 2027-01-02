@@ -142,6 +142,7 @@ downloads, batch responses and SSE are never compressed.
 | 409 | `keys_not_set_up` | The account has no identity keys yet |
 | 410 | `cursor_expired` | `since` / `Last-Event-ID` is older than the retained history; run a full resync |
 | 410 | `invite_expired` | Invite has expired |
+| 404 | `route_not_found` | The server has no such route; unlike `not_found`, it says nothing about a file |
 | 411 | `length_required` | Upload without `Content-Length` |
 | 413 | `payload_too_large` | JSON body above `limits.max_json_body_bytes` |
 | 413 | `file_too_large` | Upload or batch above the file, upload or batch limit |

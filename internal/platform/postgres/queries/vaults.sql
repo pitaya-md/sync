@@ -6,6 +6,9 @@ ON CONFLICT (id) DO NOTHING;
 -- name: GetVault :one
 SELECT * FROM vaults WHERE id = $1;
 
+-- name: ListManagedKeys :many
+SELECT managed_key FROM vaults WHERE managed_key IS NOT NULL;
+
 -- name: UpdateVault :execrows
 UPDATE vaults SET name = @name, description = @description, icon = @icon,
     allowed_email_domains = @allowed_email_domains, allow_guests = @allow_guests,

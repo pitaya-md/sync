@@ -64,6 +64,9 @@ const accountPagePath = "/account/web"
 func newRouter(cfg *config.Config, features feature.Set, h routes) http.Handler {
 	r := chi.NewRouter()
 	guard := h.protection
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteErrorWithCode(w, http.StatusNotFound, "this server has no such address", "route_not_found")
+	})
 
 	r.Use(guard.clientIP)
 
