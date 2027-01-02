@@ -313,6 +313,16 @@ func (q *Queries) ListDevicesByUsers(ctx context.Context, userIds []uuid.UUID) (
 	return items, nil
 }
 
+const lockRefreshToken = `-- name: LockRefreshToken :one
+SELECT id FROM refresh_tokens WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockRefreshToken(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRefreshToken, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
 const refreshTokenFamilyIsActive = `-- name: RefreshTokenFamilyIsActive :one
 SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE family_id = $1 AND NOT revoked)
 `
@@ -396,6 +406,28 @@ type RevokeRefreshTokensByUserExceptDeviceParams struct {
 func (q *Queries) RevokeRefreshTokensByUserExceptDevice(ctx context.Context, arg RevokeRefreshTokensByUserExceptDeviceParams) error {
 	_, err := q.db.Exec(ctx, revokeRefreshTokensByUserExceptDevice, arg.UserID, arg.DeviceID)
 	return err
+}
+
+const revokeUnusedSuccessors = `-- name: RevokeUnusedSuccessors :execrows
+UPDATE refresh_tokens t SET revoked = true
+WHERE t.family_id = $1 AND NOT t.revoked
+  AND NOT EXISTS (
+    SELECT 1 FROM refresh_tokens later
+    WHERE later.family_id = $1 AND later.rotated_at > $2
+  )
+`
+
+type RevokeUnusedSuccessorsParams struct {
+	FamilyID  uuid.UUID
+	RotatedAt *time.Time
+}
+
+func (q *Queries) RevokeUnusedSuccessors(ctx context.Context, arg RevokeUnusedSuccessorsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeUnusedSuccessors, arg.FamilyID, arg.RotatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const touchDevice = `-- name: TouchDevice :exec

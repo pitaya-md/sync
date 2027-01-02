@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -225,6 +226,50 @@ func TestRefreshTokenRotationRecordsTimestamp(t *testing.T) {
 	active, err = tokens.FamilyIsActive(ctx, token.FamilyID)
 	require.NoError(t, err)
 	assert.True(t, active)
+}
+
+func TestTwoRetriesOfALostRefreshKeepTheSession(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	userID, _ := seedVault(t, pool)
+	deviceID := seedDevice(t, pool, userID)
+	tokens := postgres.NewRefreshTokenRepository(pool)
+	tx := postgres.NewTransactor(pool)
+	familyID := uuid.New()
+	create := func(ctx context.Context) *domain.RefreshToken {
+		token := &domain.RefreshToken{ID: uuid.New(), UserID: userID, DeviceID: deviceID, TokenHash: uuid.NewString(), FamilyID: familyID, ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}
+		assert.NoError(t, tokens.Create(ctx, token))
+		return token
+	}
+	known := create(ctx)
+	_, err := tokens.RevokeIfActive(ctx, known.ID)
+	require.NoError(t, err)
+	create(ctx)
+	known, err = tokens.GetByTokenHash(ctx, known.TokenHash)
+	require.NoError(t, err)
+
+	var retries sync.WaitGroup
+	for range 4 {
+		retries.Go(func() {
+			assert.NoError(t, tx.RunInTx(ctx, func(ctx context.Context) error {
+				accepted, err := tokens.RevokeUnusedSuccessors(ctx, known)
+				assert.True(t, accepted)
+				create(ctx)
+				return err
+			}))
+		})
+	}
+	retries.Wait()
+
+	var active uuid.UUID
+	require.NoError(t, pool.QueryRow(ctx, "SELECT id FROM refresh_tokens WHERE family_id = $1 AND NOT revoked", familyID).Scan(&active))
+	used, err := tokens.RevokeIfActive(ctx, active)
+	require.NoError(t, err)
+	require.True(t, used)
+	create(ctx)
+	accepted, err := tokens.RevokeUnusedSuccessors(ctx, known)
+	require.NoError(t, err)
+	assert.False(t, accepted, "the successor was used")
 }
 
 func TestPendingInvitesAreUniquePerEmailAndExpiredOnesAreReplaced(t *testing.T) {

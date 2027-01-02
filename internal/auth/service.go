@@ -479,8 +479,8 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*RefreshOutp
 		return nil, domain.ErrDeviceRevoked
 	}
 
-	inGrace := stored.Revoked && stored.RotatedAt != nil && time.Since(*stored.RotatedAt) <= refreshReuseGrace
-	if stored.Revoked && !inGrace {
+	rotated := stored.Revoked && stored.RotatedAt != nil
+	if stored.Revoked && !rotated {
 		_ = s.refreshTokens.RevokeByFamilyID(ctx, stored.FamilyID)
 		return nil, domain.ErrTokenReuseDetected
 	}
@@ -535,10 +535,13 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*RefreshOutp
 }
 
 func (s *Service) spendRefreshToken(ctx context.Context, token *domain.RefreshToken) (bool, error) {
-	if token.Revoked {
+	if !token.Revoked {
+		return s.refreshTokens.RevokeIfActive(ctx, token.ID)
+	}
+	if time.Since(*token.RotatedAt) <= refreshReuseGrace {
 		return s.refreshTokens.FamilyIsActive(ctx, token.FamilyID)
 	}
-	return s.refreshTokens.RevokeIfActive(ctx, token.ID)
+	return s.refreshTokens.RevokeUnusedSuccessors(ctx, token)
 }
 
 type LogoutInput struct {

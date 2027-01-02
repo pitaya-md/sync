@@ -129,6 +129,7 @@ type RefreshTokenRepository interface {
 	RevokeByID(ctx context.Context, id uuid.UUID) error
 	RevokeIfActive(ctx context.Context, id uuid.UUID) (bool, error)
 	FamilyIsActive(ctx context.Context, familyID uuid.UUID) (bool, error)
+	RevokeUnusedSuccessors(ctx context.Context, rotated *domain.RefreshToken) (bool, error)
 	RevokeByFamilyID(ctx context.Context, familyID uuid.UUID) error
 	RevokeAllByUserID(ctx context.Context, userID uuid.UUID) error
 	RevokeAllByDeviceID(ctx context.Context, deviceID uuid.UUID) error

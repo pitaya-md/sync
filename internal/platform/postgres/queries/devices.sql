@@ -54,6 +54,17 @@ UPDATE refresh_tokens SET revoked = true, rotated_at = now() WHERE id = $1 AND r
 -- name: RefreshTokenFamilyIsActive :one
 SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE family_id = $1 AND NOT revoked);
 
+-- name: LockRefreshToken :one
+SELECT id FROM refresh_tokens WHERE id = $1 FOR UPDATE;
+
+-- name: RevokeUnusedSuccessors :execrows
+UPDATE refresh_tokens t SET revoked = true
+WHERE t.family_id = @family_id AND NOT t.revoked
+  AND NOT EXISTS (
+    SELECT 1 FROM refresh_tokens later
+    WHERE later.family_id = @family_id AND later.rotated_at > @rotated_at
+  );
+
 -- name: RevokeRefreshTokenFamily :exec
 UPDATE refresh_tokens SET revoked = true WHERE family_id = $1;
 
