@@ -145,7 +145,8 @@ struct (`NewService(Deps{...})`). Shared infrastructure lives under `platform/`.
 - Refresh loads the device before treating a revoked refresh token as reuse, so a removed device
   gets `403 device_revoked`. Refresh rotation runs in one transaction; reuse on an active device or a
   revoked device revokes the whole token family, except that a token presented again within 30s of
-  its rotation (`refresh_tokens.rotated_at`) gets a fresh pair
+  its rotation (`refresh_tokens.rotated_at`) gets a fresh pair. A family without an active token, as after a
+  sign-out or a password change, never comes back
 - JWT validation pins HS256, the issuer, requires `exp` and `iat`, 30s leeway, millisecond precision
 - Every change to a stored user goes through `UserRepository.Edit`, which locks the row and passes the current
   values to the change. A change that depends on a checked password compares the hash again inside `Edit`

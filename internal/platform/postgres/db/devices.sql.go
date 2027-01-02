@@ -313,6 +313,17 @@ func (q *Queries) ListDevicesByUsers(ctx context.Context, userIds []uuid.UUID) (
 	return items, nil
 }
 
+const refreshTokenFamilyIsActive = `-- name: RefreshTokenFamilyIsActive :one
+SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE family_id = $1 AND NOT revoked)
+`
+
+func (q *Queries) RefreshTokenFamilyIsActive(ctx context.Context, familyID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, refreshTokenFamilyIsActive, familyID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const revokeDevice = `-- name: RevokeDevice :execrows
 UPDATE devices SET revoked = true WHERE id = $1
 `

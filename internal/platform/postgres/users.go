@@ -383,6 +383,11 @@ func (r *RefreshTokenRepository) RevokeIfActive(ctx context.Context, id uuid.UUI
 	return n == 1, mapError(err)
 }
 
+func (r *RefreshTokenRepository) FamilyIsActive(ctx context.Context, familyID uuid.UUID) (bool, error) {
+	active, err := r.q(ctx).RefreshTokenFamilyIsActive(ctx, familyID)
+	return active, mapError(err)
+}
+
 func (r *RefreshTokenRepository) RevokeByFamilyID(ctx context.Context, familyID uuid.UUID) error {
 	return mapError(r.q(ctx).RevokeRefreshTokenFamily(ctx, familyID))
 }

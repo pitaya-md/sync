@@ -67,6 +67,17 @@ func (r *RefreshTokenRepository) RevokeIfActive(_ context.Context, id uuid.UUID)
 	return true, nil
 }
 
+func (r *RefreshTokenRepository) FamilyIsActive(_ context.Context, familyID uuid.UUID) (bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, token := range r.tokens {
+		if token.FamilyID == familyID && !token.Revoked {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (r *RefreshTokenRepository) RevokeByFamilyID(_ context.Context, familyID uuid.UUID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
