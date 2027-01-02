@@ -5,6 +5,7 @@
 # Replaces the database and the files with those of a backup in the folder backups.
 set -eu
 umask 077
+export PGOPTIONS=--client-min-messages=warning
 
 fail() {
 	echo "$1" >&2
@@ -52,8 +53,8 @@ for folder in "$work"/files/*; do
 	[ -e "$folder" ] || continue
 	mv "$folder" /data/
 done
-# A volume that this script was the first to use belongs to root, and the server runs as this user.
-chown 65532:65532 /data
+# A new volume and its files can belong to root or to another person, and the server runs as this user.
+chown -R 65532:65532 /data
 dropdb pitaya_sync_before_restore
 rm -rf "$old"
 

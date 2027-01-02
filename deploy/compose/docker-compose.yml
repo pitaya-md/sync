@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: pitaya
       POSTGRES_DB: pitaya_sync
@@ -17,6 +18,7 @@ services:
 
   s3:
     image: chrislusf/seaweedfs:4.48
+    restart: unless-stopped
     entrypoint: ["/bin/sh", "/etc/pitaya/s3-entrypoint.sh"]
     environment:
       PITAYA_STORAGE_ACCESS_KEY: ${PITAYA_STORAGE_ACCESS_KEY:?set PITAYA_STORAGE_ACCESS_KEY}
@@ -58,6 +60,7 @@ services:
 
   sync:
     image: ghcr.io/pitaya-md/sync:${PITAYA_IMAGE_TAG:?set PITAYA_IMAGE_TAG}
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
@@ -65,8 +68,16 @@ services:
       PITAYA_SERVER_PUBLIC_URL: ${PITAYA_SERVER_PUBLIC_URL:?set PITAYA_SERVER_PUBLIC_URL}
       PITAYA_DEPLOYMENT: single
       PITAYA_PROTECTION: standard
-      PITAYA_AUTH_REGISTRATION_MODE: first-user
-      PITAYA_MAIL_DRIVER: none
+      PITAYA_PROXY: ${PITAYA_PROXY:-none}
+      PITAYA_AUTH_REGISTRATION_MODE: ${PITAYA_AUTH_REGISTRATION_MODE:-first-user}
+      PITAYA_MAIL_DRIVER: ${PITAYA_MAIL_DRIVER:-none}
+      PITAYA_MAIL_HOST:
+      PITAYA_MAIL_PORT:
+      PITAYA_MAIL_USERNAME:
+      PITAYA_MAIL_PASSWORD:
+      PITAYA_MAIL_TLS_MODE:
+      PITAYA_MAIL_RESEND_API_KEY:
+      PITAYA_MAIL_FROM:
       PITAYA_DATABASE_URL_FILE: /run/secrets/database_url
       PITAYA_AUTH_ACCESS_TOKEN_SECRET_FILE: /run/secrets/token_secret
       PITAYA_VAULT_KEY_SECRET: ${PITAYA_VAULT_KEY_SECRET:?set PITAYA_VAULT_KEY_SECRET}
