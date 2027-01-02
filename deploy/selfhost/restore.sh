@@ -52,6 +52,8 @@ for folder in "$work"/files/*; do
 	[ -e "$folder" ] || continue
 	mv "$folder" /data/
 done
+# A volume that this script was the first to use belongs to root, and the server runs as this user.
+chown 65532:65532 /data
 dropdb pitaya_sync_before_restore
 rm -rf "$old"
 
