@@ -51,6 +51,9 @@ UPDATE refresh_tokens SET revoked = true WHERE id = $1;
 -- name: RevokeRefreshTokenIfActive :execrows
 UPDATE refresh_tokens SET revoked = true, rotated_at = now() WHERE id = $1 AND revoked = false;
 
+-- name: RefreshTokenFamilyIsActive :one
+SELECT EXISTS (SELECT 1 FROM refresh_tokens WHERE family_id = $1 AND NOT revoked);
+
 -- name: RevokeRefreshTokenFamily :exec
 UPDATE refresh_tokens SET revoked = true WHERE family_id = $1;
 

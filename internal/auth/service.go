@@ -511,15 +511,13 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*RefreshOutp
 
 	reused := false
 	if err := s.runInTx(ctx, func(ctx context.Context) error {
-		if !inGrace {
-			consumed, err := s.refreshTokens.RevokeIfActive(ctx, stored.ID)
-			if err != nil {
-				return err
-			}
-			if !consumed {
-				reused = true
-				return domain.ErrTokenReuseDetected
-			}
+		accepted, err := s.spendRefreshToken(ctx, stored)
+		if err != nil {
+			return err
+		}
+		if !accepted {
+			reused = true
+			return domain.ErrTokenReuseDetected
 		}
 		return s.refreshTokens.Create(ctx, newRT)
 	}); err != nil {
@@ -534,6 +532,13 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (*RefreshOutp
 		AccessToken:  accessToken,
 		RefreshToken: newRefreshToken,
 	}, nil
+}
+
+func (s *Service) spendRefreshToken(ctx context.Context, token *domain.RefreshToken) (bool, error) {
+	if token.Revoked {
+		return s.refreshTokens.FamilyIsActive(ctx, token.FamilyID)
+	}
+	return s.refreshTokens.RevokeIfActive(ctx, token.ID)
 }
 
 type LogoutInput struct {
