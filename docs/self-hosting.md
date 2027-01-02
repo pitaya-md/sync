@@ -1,12 +1,140 @@
 # Self-hosting Pitaya Sync
 
-This guide covers two paths:
+This guide covers three paths:
 
-1. [Render + Neon + R2 + Resend](#render--neon--r2--resend): the reference deployment, defined
+1. [Docker Compose](#docker-compose): the whole server on one computer of yours. Start here.
+2. [Render + Neon + R2 + Resend](#render--neon--r2--resend): the reference deployment, defined
    by [`render.yaml`](../render.yaml) and [`.env.example`](../.env.example).
-2. [Generic Docker](#generic-docker): the same image on your own machine, VPS or cluster.
+3. [Generic Docker](#generic-docker): the same image with your own PostgreSQL and storage, or a cluster.
 
 Every variable mentioned here is described in [configuration.md](configuration.md).
+
+## Docker Compose
+
+`pitaya-sync init` writes a folder with the whole server: `compose.yml`, `.env` with new secrets,
+`backup.sh` and `restore.sh`. It runs the server and PostgreSQL 16, keeps the files in a volume and, with an
+`https://` address, adds Caddy, which gets and renews the certificate.
+
+```bash
+mkdir pitaya && cd pitaya
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+  ghcr.io/pitaya-md/sync:latest init --public-url https://sync.example.com
+docker compose up -d
+docker compose exec sync pitaya-sync doctor
+```
+
+The [guide for people](https://docs.pitaya.software/sync/self-hosting) explains each step, also the first
+account, other people, updates and a restore on another computer. In short:
+
+| Task | Command |
+|------|---------|
+| Back up, with the server on | `docker compose run --rm backup` |
+| Update | `docker compose run --rm backup && docker compose pull && docker compose up -d` |
+| Restore | `docker compose stop sync`, `docker compose run --rm restore <file>`, `docker compose up -d` |
+| Write `compose.yml` and the scripts again, and keep `.env` | `init --update` |
+
+What `init` does with each address:
+
+| Address | HTTPS | The server answers at |
+|---------|-------|-----------------------|
+| `https://sync.example.com` | Caddy, on the ports 80 and 443 | only through Caddy |
+| `https://...` with `--behind-proxy` | your proxy, which must send `X-Forwarded-For` | `127.0.0.1:8080` |
+| `http://192.168.1.10:8080` | none, only for a network that you trust | that port, on every interface |
+
+- Every variable of [configuration.md](configuration.md) works in `.env`. Run `docker compose up -d` after a
+  change. Put a value with `$` in single quotes, because Compose reads `$name` as a variable.
+- `PITAYA_IMAGE_TAG` chooses the version. `latest` changes only when you run `docker compose pull`.
+- **Keep a copy of `.env` outside the server.** `PITAYA_VAULT_KEY_SECRET` wraps the keys of Standard
+  (`managed`) vaults. Without it, those vaults no longer open. Do not change it after the first vault exists.
+  `init` refuses to replace an `.env` unless you pass `--force`; never do that on a server in use.
+- A backup holds `.env` too, so whoever has it can read Standard vaults. The file has mode 600. Copy it to
+  another computer. The command fails when the database names a file that is not in the backup.
+- `restore` changes nothing until the whole backup was read. If it stops after that, run it again with the
+  same file before you start the server.
+
+### Moving from the older stack
+
+Before, the server came from [`deploy/compose/docker-compose.yml`](../deploy/compose/docker-compose.yml), with
+SeaweedFS for the files. That stack goes on working and gets new versions, so there is no need to move. Its
+commands are the same, with the name of the file:
+
+```bash
+docker compose -f deploy/compose/docker-compose.yml --env-file .env pull
+docker compose -f deploy/compose/docker-compose.yml --env-file .env up -d
+```
+
+To move, run these steps in the folder of the clone, where the old `.env` is. The old volumes do not change.
+
+```bash
+old=$PWD
+mkdir -p ../pitaya/backups/old/files && cd ../pitaya
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+  ghcr.io/pitaya-md/sync:latest init --public-url <the same address>
+for name in PITAYA_VAULT_KEY_SECRET PITAYA_AUTH_ACCESS_TOKEN_SECRET; do
+  sed -i "s/^$name=.*/$(grep "^$name=" "$old/.env")/" .env
+done
+
+stack="docker compose -f $old/deploy/compose/docker-compose.yml --env-file $old/.env"
+$stack stop sync
+$stack exec -T postgres pg_dump -U pitaya -Fc pitaya_sync > backups/old/database.dump
+docker run --rm --user "$(id -u):$(id -g)" --network compose_default -v "$PWD/backups/old/files:/files" \
+  -e RCLONE_CONFIG_S3_TYPE=s3 -e RCLONE_CONFIG_S3_PROVIDER=SeaweedFS \
+  -e RCLONE_CONFIG_S3_ENDPOINT=http://s3:8333 \
+  -e RCLONE_CONFIG_S3_ACCESS_KEY_ID="$(sed -n 's/^PITAYA_STORAGE_ACCESS_KEY=//p' "$old/.env")" \
+  -e RCLONE_CONFIG_S3_SECRET_ACCESS_KEY="$(sed -n 's/^PITAYA_STORAGE_SECRET_KEY=//p' "$old/.env")" \
+  rclone/rclone:1.69 copy s3:pitaya-snapshots /files
+cp .env backups/old/
+tar -cf backups/old.tar -C backups/old .env database.dump files
+$stack down
+docker compose run --rm restore old.tar
+docker compose up -d
+```
+
+Copy the other settings that you changed in the old `.env`. Then run `pitaya-sync doctor` and open your
+vaults before you delete `backups/old`, `backups/old.tar` and the old volumes. The devices go on without a
+new sign-in.
+
+### Moving the data of an older Compose file
+
+This is about `deploy/compose/docker-compose.yml`. The first version of that file mounted `pgdata` at `/var/lib/postgresql`. The image of PostgreSQL 16 keeps
+its data in `/var/lib/postgresql/data`, so the database went to an anonymous volume, and `down` followed by
+`up` started with an empty one. The data is still in the anonymous volume. Until you move it, do not run
+`down` or `docker volume prune`.
+
+See which one you have, before you update the file:
+
+```bash
+pg=$(docker compose -f deploy/compose/docker-compose.yml --env-file .env ps -aq postgres)
+docker inspect -f '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$pg"
+```
+
+If `pgdata` is at `/var/lib/postgresql/data`, there is nothing to do. If a volume with a long name is there,
+stop the server and copy that volume to `pgdata`:
+
+```bash
+old=<the volume with the long name>
+new=<the volume that ends in pgdata>
+docker compose -f deploy/compose/docker-compose.yml --env-file .env stop
+docker run --rm -v "$old":/old:ro -v "$new":/new postgres:16-alpine \
+  sh -c 'rmdir /new/data && cp -a /old/. /new/'
+```
+
+Then update the file, keep the `PITAYA_VAULT_KEY_SECRET` that the server already used in `.env`, and run
+`up -d`. Check your vaults before you delete the old volume, which the copy does not change.
+
+If you update the file first, PostgreSQL stops with `directory "/var/lib/postgresql/data" exists but is not
+empty` and changes nothing. In that case, or if you already ran `down`, look for the old database among the
+volumes that no container uses, then follow the steps above with its name:
+
+```bash
+for volume in $(docker volume ls -qf dangling=true); do
+  docker run --rm -v "$volume":/v:ro postgres:16-alpine \
+    sh -c 'test -f /v/PG_VERSION && ls -ld --full-time /v/pg_wal' && echo "$volume"
+done
+```
+
+Each name printed is a database, with the date of its last writes above it. Each `down` and `up` left one
+behind, so compare the dates and use the one from the time that you want back as `old`.
 
 ## Render + Neon + R2 + Resend
 
@@ -125,74 +253,6 @@ https://<your-service>.onrender.com
 ```
 
 Then sign in or register against that server and link the vault.
-
-## Docker Compose
-
-The production stack lives in [`deploy/compose/docker-compose.yml`](../deploy/compose/docker-compose.yml):
-the server, PostgreSQL and S3-compatible storage. It pulls `ghcr.io/pitaya-md/sync` and reads every
-password from `.env`. The `docker-compose.yml` at the root of the repository is only for development.
-
-```bash
-git clone https://github.com/pitaya-md/sync.git
-cd sync
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  ghcr.io/pitaya-md/sync:latest init --public-url https://sync.example.com
-grep -q '^PITAYA_VAULT_KEY_SECRET=' .env || echo "PITAYA_VAULT_KEY_SECRET=$(openssl rand -hex 32)" >> .env
-docker compose -f deploy/compose/docker-compose.yml --env-file .env up -d
-docker compose -f deploy/compose/docker-compose.yml --env-file .env exec sync pitaya-sync doctor
-```
-
-`init` generates the token secret, the vault key secret, the Postgres password and the storage keys. The
-line with `openssl` is for versions up to 0.2.0, whose `init` does not write the vault key secret. `init` refuses to
-overwrite an existing `.env` unless you pass `--force`; never do that on a server in use, because it
-replaces every secret. Pin `PITAYA_IMAGE_TAG` to a released version before exposing the server. The public
-URL must be the address that other devices use: the server does not start with `http://localhost`.
-
-**Keep a copy of `.env` outside the server.** `PITAYA_VAULT_KEY_SECRET` wraps the keys of Standard
-(`managed`) vaults. Without it, those vaults no longer open, not even from a backup of the database. Do not
-change it after the first vault exists.
-
-### Moving the data of an older Compose file
-
-The first version of this file mounted `pgdata` at `/var/lib/postgresql`. The image of PostgreSQL 16 keeps
-its data in `/var/lib/postgresql/data`, so the database went to an anonymous volume, and `down` followed by
-`up` started with an empty one. The data is still in the anonymous volume. Until you move it, do not run
-`down` or `docker volume prune`.
-
-See which one you have, before you update the file:
-
-```bash
-pg=$(docker compose -f deploy/compose/docker-compose.yml --env-file .env ps -aq postgres)
-docker inspect -f '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$pg"
-```
-
-If `pgdata` is at `/var/lib/postgresql/data`, there is nothing to do. If a volume with a long name is there,
-stop the server and copy that volume to `pgdata`:
-
-```bash
-old=<the volume with the long name>
-new=<the volume that ends in pgdata>
-docker compose -f deploy/compose/docker-compose.yml --env-file .env stop
-docker run --rm -v "$old":/old:ro -v "$new":/new postgres:16-alpine \
-  sh -c 'rmdir /new/data && cp -a /old/. /new/'
-```
-
-Then update the file, keep the `PITAYA_VAULT_KEY_SECRET` that the server already used in `.env`, and run
-`up -d`. Check your vaults before you delete the old volume, which the copy does not change.
-
-If you update the file first, PostgreSQL stops with `directory "/var/lib/postgresql/data" exists but is not
-empty` and changes nothing. In that case, or if you already ran `down`, look for the old database among the
-volumes that no container uses, then follow the steps above with its name:
-
-```bash
-for volume in $(docker volume ls -qf dangling=true); do
-  docker run --rm -v "$volume":/v:ro postgres:16-alpine \
-    sh -c 'test -f /v/PG_VERSION && ls -ld --full-time /v/pg_wal' && echo "$volume"
-done
-```
-
-Each name printed is a database, with the date of its last writes above it. Each `down` and `up` left one
-behind, so compare the dates and use the one from the time that you want back as `old`.
 
 ## Generic Docker
 
@@ -328,7 +388,7 @@ Do not run `migrate down` on a server in use: it can delete data.
 
 ### Backups
 
-For self-managed PostgreSQL, run `pg_dump -Fc` before upgrades and on a schedule, copy the dumps
+The [Docker Compose](#docker-compose) install has its own command. For self-managed PostgreSQL, run `pg_dump -Fc` before upgrades and on a schedule, copy the dumps
 off the host, and test a restore with `pg_restore` now and then. Snapshot blobs live in object
 storage, but the database holds users, devices, vault membership, keys, sync events and the object
 keys, so database backups are required for disaster recovery. Keep `PITAYA_VAULT_KEY_SECRET` with them, in a

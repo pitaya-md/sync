@@ -93,7 +93,8 @@ Blueprint, [`.env.example`](.env.example) lists every value it needs, and
 [docs/self-hosting.md](docs/self-hosting.md) walks through the setup step by step.
 
 The same image runs anywhere Docker does (`ghcr.io/pitaya-md/sync`), and
-[`deploy/compose`](deploy/compose/docker-compose.yml) brings it up with its database and storage. A single box on a private
+`pitaya-sync init` writes the files that [bring it up](docs/self-hosting.md#docker-compose) with its database, HTTPS and
+backups. A single box on a private
 network only needs `PITAYA_DEPLOYMENT=single` and a PostgreSQL database; several replicas behind a
 load balancer use `PITAYA_DEPLOYMENT=cluster`. Both setups are covered in
 [docs/self-hosting.md](docs/self-hosting.md), and every variable is documented in
